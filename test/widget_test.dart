@@ -18,6 +18,7 @@ import 'package:it_tools_app/features/orders/presentation/pages/orders_page.dart
 
 import 'package:it_tools_app/features/home/presentation/pages/home_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/pages/onboarding_screen.dart';
+import 'package:it_tools_app/features/checkout/presentation/pages/guest_checkout_gate_page.dart';
 
 void main() {
   setUp(() {
@@ -78,12 +79,8 @@ void main() {
 
     router.go(AppRouter.checkout);
     await tester.pumpAndSettle();
-    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(GuestCheckoutGatePage), findsOneWidget);
 
-    expect(
-      router.routerDelegate.currentConfiguration.uri.queryParameters['from'],
-      AppRouter.checkout,
-    );
     router.go(AppRouter.register);
     await tester.pumpAndSettle();
     expect(find.byType(RegisterPage), findsOneWidget);
@@ -94,7 +91,7 @@ void main() {
 
     router.push<void>(AppRouter.checkout);
     await tester.pumpAndSettle();
-    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(GuestCheckoutGatePage), findsOneWidget);
 
     await container
         .read(authStatusProvider)

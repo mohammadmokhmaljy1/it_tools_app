@@ -10,6 +10,7 @@ import 'package:it_tools_app/features/catalog/presentation/pages/product_details
 import 'package:it_tools_app/features/categories/presentation/pages/categories_page.dart';
 import 'package:it_tools_app/features/categories/presentation/pages/product_list_page.dart';
 import 'package:it_tools_app/features/checkout/presentation/pages/checkout_page.dart';
+import 'package:it_tools_app/features/checkout/presentation/pages/guest_checkout_gate_page.dart';
 import 'package:it_tools_app/features/checkout/presentation/pages/order_success_page.dart';
 import 'package:it_tools_app/features/favorites/presentation/pages/favorites_page.dart';
 import 'package:it_tools_app/features/offers/presentation/pages/offer_details_page.dart';
@@ -42,6 +43,7 @@ class AppRouter {
   static const String orders = '/orders';
   static const String ratings = '/ratings';
   static const String checkout = '/checkout';
+  static const String guestCheckoutGate = '/guest-checkout-gate';
   static const String orderSuccess = '/order-success';
   static const String noInternet = '/no-internet';
   static const String productDetails = '/product-details';
@@ -53,12 +55,26 @@ class AppRouter {
   static bool _canResume(String path) =>
       path == checkout || _isOrderPath(path) || path.startsWith('$ratings/');
 
+  static String? _resolveResumeLocation(String? from) {
+    final destination = from == null ? null : Uri.tryParse(from);
+    if (destination != null &&
+        !destination.hasScheme &&
+        !destination.hasAuthority &&
+        _canResume(destination.path)) {
+      return destination.toString();
+    }
+    return null;
+  }
+
   static GoRouter create(AuthStatusNotifier auth) => GoRouter(
     refreshListenable: auth,
     redirect: (_, state) async {
       final path = state.uri.path;
-      final protected = _canResume(path) || path == orderSuccess;
-      if (!protected && path != login) return null;
+      final protected =
+          (_canResume(path) && path != checkout) || path == orderSuccess;
+      if (!protected && path != login && path != guestCheckoutGate) {
+        return null;
+      }
 
       await auth.initialized;
       if (protected && auth.isGuest) {
@@ -67,19 +83,17 @@ class AppRouter {
           queryParameters: {'from': state.uri.toString()},
         ).toString();
       }
+      if (path == guestCheckoutGate && auth.isAuthenticated) {
+        return _resolveResumeLocation(state.uri.queryParameters['from']) ??
+            checkout;
+      }
       if (path == login && auth.isAuthenticated) {
-        final from = state.uri.queryParameters['from'];
-        final destination = from == null ? null : Uri.tryParse(from);
-        if (destination != null &&
-            !destination.hasScheme &&
-            !destination.hasAuthority &&
-            _canResume(destination.path)) {
-          return destination.toString();
-        }
-        return home;
+        return _resolveResumeLocation(state.uri.queryParameters['from']) ??
+            home;
       }
       return null;
     },
+
     initialLocation: splash,
     routes: [
       GoRoute(path: splash, builder: (context, state) => const SplashScreen()),
@@ -91,13 +105,10 @@ class AppRouter {
         path: login,
         builder: (context, state) {
           final route = ModalRoute.of(context);
-          final destination = Uri.tryParse(
-            state.uri.queryParameters['from'] ?? '',
+          final resumeLocation = _resolveResumeLocation(
+            state.uri.queryParameters['from'],
           );
-          if (destination == null ||
-              destination.hasScheme ||
-              destination.hasAuthority ||
-              !_canResume(destination.path)) {
+          if (resumeLocation == null) {
             return const LoginPage();
           }
           return ListenableBuilder(
@@ -107,7 +118,7 @@ class AppRouter {
               if (auth.isAuthenticated) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (context.mounted && route?.isCurrent == true) {
-                    context.pushReplacement(destination.toString());
+                    context.pushReplacement(resumeLocation);
                   }
                 });
               }
@@ -118,10 +129,32 @@ class AppRouter {
       ),
       GoRoute(
         path: register,
-        builder: (context, state) => const RegisterPage(),
+        builder: (context, state) {
+          final route = ModalRoute.of(context);
+          final resumeLocation = _resolveResumeLocation(
+            state.uri.queryParameters['from'],
+          );
+          if (resumeLocation == null) {
+            return const RegisterPage();
+          }
+          return ListenableBuilder(
+            listenable: auth,
+            child: const RegisterPage(),
+            builder: (context, child) {
+              if (auth.isAuthenticated) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (context.mounted && route?.isCurrent == true) {
+                    context.pushReplacement(resumeLocation);
+                  }
+                });
+              }
+              return child!;
+            },
+          );
+        },
       ),
       GoRoute(
-        path: '/home', // أو جعله المسار الافتتاحي '/' حسب هيكلة تطبيقكم
+        path: '/home',
         name: 'home',
         builder: (context, state) => const HomeScreen(),
       ),
@@ -162,7 +195,6 @@ class AppRouter {
           ),
         ),
       ),
-
       GoRoute(
         path: productList,
         name: 'product-list',
@@ -237,9 +269,20 @@ class AppRouter {
         name: 'checkout',
         builder: (context, state) => ListenableBuilder(
           listenable: auth,
-          builder: (context, _) =>
-              auth.isAuthenticated ? const CheckoutPage() : const LoginPage(),
+          builder: (context, _) => auth.isAuthenticated
+              ? const CheckoutPage()
+              : const GuestCheckoutGatePage(destinationPath: checkout),
         ),
+      ),
+      GoRoute(
+        path: guestCheckoutGate,
+        name: 'guest-checkout-gate',
+        builder: (context, state) {
+          final from =
+              _resolveResumeLocation(state.uri.queryParameters['from']) ??
+              checkout;
+          return GuestCheckoutGatePage(destinationPath: from);
+        },
       ),
       GoRoute(
         path: orderSuccess,
@@ -247,6 +290,8 @@ class AppRouter {
         builder: (context, state) {
           final data = state.extra as Map<String, dynamic>?;
           return OrderSuccessPage(
+            orderNumber: (data?['orderNumber'] as String?) ?? 'IT-2026-1048',
+            isPickup: (data?['isPickup'] as bool?) ?? false,
             deliveryLabel:
                 (data?['deliveryLabel'] as String?) ?? 'توصيل إلى حلب',
             totalAmount: (data?['totalAmount'] as double?) ?? 86.47,
@@ -285,7 +330,7 @@ class AppRouter {
   );
 }
 
-final storeRouterProvider = Provider<GoRouter>((ref) {
+final storeRouterProvider = Provider((ref) {
   final router = AppRouter.create(ref.watch(authStatusProvider));
   ref.onDispose(router.dispose);
   return router;
