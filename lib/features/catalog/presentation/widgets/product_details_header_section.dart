@@ -24,6 +24,9 @@ class ProductDetailsHeaderSection extends StatelessWidget {
     final discountPercent = variant?.discountPercent ?? 0;
     final stockQty = selection.maxStock;
     final isAvailable = selection.canAddToCart;
+    final isProductOutOfStock =
+        details.variants.isNotEmpty &&
+        details.variants.every((v) => !v.inStock);
 
     final categoryLabel = details.brandName.isNotEmpty
         ? '${details.categoryName} · ${details.brandName}'
@@ -65,6 +68,36 @@ class ProductDetailsHeaderSection extends StatelessWidget {
         const SizedBox(height: 8),
         Text(details.name, style: AppTextStyles.headingH2),
         const SizedBox(height: 10),
+        if (isProductOutOfStock) ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.danger.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppColors.danger.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: AppColors.danger,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'غير متوفر حالياً',
+                  style: AppTextStyles.captionStrong.copyWith(
+                    color: AppColors.danger,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:it_tools_app/core/theme/app_colors.dart';
+import 'package:it_tools_app/core/theme/app_text_styles.dart';
 
 class ProductImageGallery extends StatefulWidget {
   final List<String> images;
@@ -36,6 +37,17 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
       index,
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeInOut,
+    );
+  }
+
+  void _openFullScreenViewer(List<String> safeImages, int initialIndex) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _FullScreenImageViewer(
+          images: safeImages,
+          initialIndex: initialIndex,
+        ),
+      ),
     );
   }
 
@@ -99,6 +111,24 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
                   if (context.canPop()) context.pop();
                 },
               ),
+              if (safeImages.length > 1)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderDefault),
+                  ),
+                  child: Text(
+                    '${currentIndex + 1} / ${safeImages.length}',
+                    style: AppTextStyles.captionStrong.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
               _topIconButton(
                 icon: widget.isFavorite
                     ? Icons.favorite_rounded
@@ -118,12 +148,15 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
               itemCount: safeImages.length,
               onPageChanged: (index) => setState(() => _selectedIndex = index),
               itemBuilder: (context, index) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: _buildImage(
-                    safeImages[index],
-                    fit: BoxFit.contain,
-                    cacheWidth: 800,
+                return GestureDetector(
+                  onTap: () => _openFullScreenViewer(safeImages, index),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: _buildImage(
+                      safeImages[index],
+                      fit: BoxFit.contain,
+                      cacheWidth: 800,
+                    ),
                   ),
                 );
               },
@@ -203,6 +236,67 @@ class _ProductImageGalleryState extends State<ProductImageGallery> {
           border: Border.all(color: AppColors.borderDefault),
         ),
         child: Icon(icon, size: 18, color: iconColor),
+      ),
+    );
+  }
+}
+
+class _FullScreenImageViewer extends StatefulWidget {
+  final List<String> images;
+  final int initialIndex;
+
+  const _FullScreenImageViewer({
+    required this.images,
+    required this.initialIndex,
+  });
+
+  @override
+  State<_FullScreenImageViewer> createState() => _FullScreenImageViewerState();
+}
+
+class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
+  late int _currentIndex;
+  late final PageController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _controller = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: Text('${_currentIndex + 1} / ${widget.images.length}'),
+      ),
+      body: PageView.builder(
+        controller: _controller,
+        itemCount: widget.images.length,
+        onPageChanged: (i) => setState(() => _currentIndex = i),
+        itemBuilder: (_, index) {
+          final path = widget.images[index];
+          return InteractiveViewer(
+            minScale: 1.0,
+            maxScale: 4.0,
+            child: Center(
+              child: path.startsWith('http')
+                  ? CachedNetworkImage(imageUrl: path, fit: BoxFit.contain)
+                  : Image.asset(path, fit: BoxFit.contain),
+            ),
+          );
+        },
       ),
     );
   }
