@@ -1,20 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/entities/order_entities.dart';
+import '../../domain/entities/order_status.dart';
 import '../models/order_preview.dart';
 
 class OrderDetailsPage extends ConsumerWidget {
-  const OrderDetailsPage({super.key, required this.order, this.onRate});
+  const OrderDetailsPage({
+    super.key,
+    required this.order,
+    this.domainOrder,
+    this.onRate,
+  });
 
   final OrderPreview order;
+  final Order? domainOrder;
   final VoidCallback? onRate;
 
-  bool get isOrderCompleted => order == OrderPreview.completed;
-  bool get canCancel =>
-      order == OrderPreview.newOrder || order == OrderPreview.shipping;
+  bool get isOrderCompleted => domainOrder != null
+      ? domainOrder!.status == OrderStatus.completed
+      : order == OrderPreview.completed;
+
+  bool get canCancel => domainOrder != null
+      ? domainOrder!.canCancel
+      : (order == OrderPreview.newOrder || order == OrderPreview.shipping);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final displayTitle = domainOrder != null
+        ? 'طلب #${domainOrder!.number}'
+        : 'طلب #${order.id}';
+
     return Scaffold(
       backgroundColor: const Color(0xFFF4FBFF),
       appBar: AppBar(
@@ -50,13 +66,14 @@ class OrderDetailsPage extends ConsumerWidget {
           ),
         ),
         title: Text(
-          'طلب #${order.id}',
+          displayTitle,
           style: const TextStyle(
             color: Colors.black,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
         ),
+
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
