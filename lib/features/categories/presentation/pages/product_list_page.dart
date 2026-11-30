@@ -25,6 +25,7 @@ class ProductListPage extends ConsumerStatefulWidget {
 
 class _ProductListPageState extends ConsumerState<ProductListPage> {
   final ScrollController _scrollController = ScrollController();
+  final Object _productsKey = Object();
   int _selectedIndex = 0;
   bool _initialized = false;
 
@@ -39,7 +40,7 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
     if (!_scrollController.hasClients) return;
     final position = _scrollController.position;
     if (position.pixels >= position.maxScrollExtent - 200) {
-      ref.read(productsProvider.notifier).loadMore();
+      ref.read(categoryProductsProvider(_productsKey).notifier).loadMore();
     }
   }
 
@@ -52,12 +53,13 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
   }
 
   Future<void> _loadInitialProducts({String? overrideCategoryId}) async {
+    if (!mounted) return;
     final categories = ref.read(categoriesProvider).value ?? const [];
     final parentCat = _findParentCategory(categories);
     final initialCategoryId = overrideCategoryId ?? parentCat?.id;
 
     await ref
-        .read(productsProvider.notifier)
+        .read(categoryProductsProvider(_productsKey).notifier)
         .loadInitial(ProductQuery(categoryId: initialCategoryId));
   }
 
@@ -96,7 +98,7 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
-    final productsState = ref.watch(productsProvider);
+    final productsState = ref.watch(categoryProductsProvider(_productsKey));
 
     final categories = categoriesAsync.value ?? const <CategoryEntity>[];
     final parentCat = _findParentCategory(categories);
@@ -131,7 +133,7 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
                       ? parentCat?.id
                       : children[i - 1].id;
                   ref
-                      .read(productsProvider.notifier)
+                      .read(categoryProductsProvider(_productsKey).notifier)
                       .loadInitial(
                         productsState.query.copyWith(
                           categoryId: targetCategoryId ?? '',
@@ -144,7 +146,8 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
                     context: context,
                     isScrollControlled: true,
                     backgroundColor: Colors.transparent,
-                    builder: (_) => const FilterBottomSheet(),
+                    builder: (_) =>
+                        FilterBottomSheet(categoryProductsKey: _productsKey),
                   );
                 },
               ),
@@ -178,7 +181,7 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () => ref
-                    .read(productsProvider.notifier)
+                    .read(categoryProductsProvider(_productsKey).notifier)
                     .loadInitial(productsState.query),
                 child: const Text('إعادة المحاولة'),
               ),

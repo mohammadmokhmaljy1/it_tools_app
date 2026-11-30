@@ -10,13 +10,20 @@ import 'package:it_tools_app/features/catalog/presentation/providers/product_sea
 import 'package:it_tools_app/features/search/presentation/widgets/filter/filter_chips_group.dart';
 
 class FilterBottomSheet extends ConsumerStatefulWidget {
-  const FilterBottomSheet({super.key});
+  const FilterBottomSheet({super.key, this.categoryProductsKey});
+
+  final Object? categoryProductsKey;
 
   @override
   ConsumerState<FilterBottomSheet> createState() => _FilterBottomSheetState();
 }
 
 class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
+  NotifierProvider<ProductsNotifier, ProductsState> get _productsProvider {
+    final key = widget.categoryProductsKey;
+    return key == null ? productsProvider : categoryProductsProvider(key);
+  }
+
   static const Map<String, String> _sortOptions = {
     'الأحدث': 'newest',
     'السعر: الأقل أولاً': 'price_asc',
@@ -31,7 +38,7 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
   @override
   void initState() {
     super.initState();
-    final currentQuery = ref.read(productsProvider).query;
+    final currentQuery = ref.read(_productsProvider).query;
     final start = (currentQuery.minPrice ?? 1).toDouble().clamp(1.0, 150.0);
     final end = (currentQuery.maxPrice ?? 150).toDouble().clamp(start, 150.0);
     _priceRange = RangeValues(start, end);
@@ -54,9 +61,9 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
   }
 
   void _resetFilters() {
-    final currentQuery = ref.read(productsProvider).query;
+    final currentQuery = ref.read(_productsProvider).query;
     ref
-        .read(productsProvider.notifier)
+        .read(_productsProvider.notifier)
         .loadInitial(
           ProductQuery(categoryId: currentQuery.categoryId, q: currentQuery.q),
         );
@@ -64,7 +71,7 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
   }
 
   void _applyFilters(List<BrandEntity> brands) {
-    final currentQuery = ref.read(productsProvider).query;
+    final currentQuery = ref.read(_productsProvider).query;
     String? brandId;
     if (_selectedBrandName != null) {
       for (final brand in brands) {
@@ -85,7 +92,7 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
       sort: _sortOptions[_selectedSortLabel],
     );
 
-    ref.read(productsProvider.notifier).loadInitial(updatedQuery);
+    ref.read(_productsProvider.notifier).loadInitial(updatedQuery);
     Navigator.pop(context);
   }
 

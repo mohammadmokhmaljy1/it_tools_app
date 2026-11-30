@@ -46,16 +46,19 @@ class ProductsState {
 }
 
 class ProductsNotifier extends Notifier<ProductsState> {
+  int _queryVersion = 0;
   CatalogRepository get _repository => ref.read(catalogRepositoryProvider);
 
   @override
   ProductsState build() => const ProductsState();
 
   Future<void> loadInitial(ProductQuery query) async {
+    final version = ++_queryVersion;
     final firstPageQuery = query.copyWith(page: 1);
     state = ProductsState(query: firstPageQuery, isInitialLoading: true);
 
     final result = await _repository.getProducts(firstPageQuery);
+    if (!ref.mounted || version != _queryVersion) return;
     switch (result) {
       case Success(:final data):
         state = state.copyWith(
@@ -78,10 +81,12 @@ class ProductsNotifier extends Notifier<ProductsState> {
       return;
     }
 
+    final version = _queryVersion;
     final nextPageQuery = state.query.copyWith(page: state.query.page + 1);
     state = state.copyWith(isLoadingMore: true, clearError: true);
 
     final result = await _repository.getProducts(nextPageQuery);
+    if (!ref.mounted || version != _queryVersion) return;
     switch (result) {
       case Success(:final data):
         state = state.copyWith(
@@ -102,6 +107,9 @@ class ProductsNotifier extends Notifier<ProductsState> {
 final productsProvider = NotifierProvider<ProductsNotifier, ProductsState>(
   ProductsNotifier.new,
 );
+
+final categoryProductsProvider = NotifierProvider.autoDispose
+    .family<ProductsNotifier, ProductsState, Object>((_) => ProductsNotifier());
 
 class SearchSuggestionsState {
   final SearchSuggestionsEntity suggestions;
