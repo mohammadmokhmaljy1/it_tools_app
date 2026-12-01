@@ -1,14 +1,17 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:it_tools_app/core/auth/auth_status_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:it_tools_app/core/auth/auth_status_provider.dart';
 import 'package:it_tools_app/core/config/app_router.dart';
 import 'package:it_tools_app/core/theme/app_colors.dart';
 import 'package:it_tools_app/core/theme/app_text_styles.dart';
 import 'package:it_tools_app/core/widgets/custom_bottom_nav_bar.dart';
+import 'package:it_tools_app/features/cart/domain/entities/cart_entities.dart';
+import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
+import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_checkout_bar.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_coupon_section.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_item_card.dart';
-import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_mock_data.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_summary_card.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/empty_cart/empty_cart_view.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/guest_gate/guest_checkout_gate_sheet.dart';
@@ -21,31 +24,7 @@ class CartPage extends ConsumerStatefulWidget {
 }
 
 class _CartPageState extends ConsumerState<CartPage> {
-  final TextEditingController _couponController = TextEditingController(
-    text: 'UNI15',
-  );
-  bool _isCouponApplied = true;
-  String _appliedCouponCode = 'UNI15';
-
-  List<Map<String, dynamic>> get _items => CartMockData.items;
-
-  double get _subtotal => _items.fold(
-    0.0,
-    (sum, e) =>
-        sum + ((e['oldPrice'] as num).toDouble() * (e['quantity'] as int)),
-  );
-
-  double get _offersDiscount => _items.fold(
-    0.0,
-    (sum, e) =>
-        sum +
-        (((e['oldPrice'] as num) - (e['price'] as num)).toDouble() *
-            (e['quantity'] as int)),
-  );
-
-  double get _afterOffers => _subtotal - _offersDiscount;
-  double get _couponDiscount => _isCouponApplied ? _afterOffers * 0.15 : 0.0;
-  double get _total => _afterOffers - _couponDiscount;
+  final TextEditingController _couponController = TextEditingController();
 
   @override
   void dispose() {
@@ -53,163 +32,188 @@ class _CartPageState extends ConsumerState<CartPage> {
     super.dispose();
   }
 
-  void _applyCoupon() {
-    final code = _couponController.text.trim().toUpperCase();
-    if (code.isEmpty) return;
-    setState(() {
-      _isCouponApplied = true;
-      _appliedCouponCode = code;
-    });
+  Future<void> _handleRemoveLine(
+    CartController controller,
+    CartLine line,
+  ) async {
+    await controller.removeItem(line.variantId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('تم حذف "${line.product['name']}" من السلة'),
+          backgroundColor: AppColors.navy900,
+          duration: const Duration(seconds: 3),
+          action: SnackBarAction(
+            label: 'تراجع',
+            textColor: AppColors.orange,
+            onPressed: () => controller.addItem(line.variantId, line.quantity),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _onCheckoutPressed() async {
+    final auth = ref.read(authStatusProvider);
+    await auth.initialized;
+    if (!mounted) return;
+    if (auth.isAuthenticated) {
+      context.push(AppRouter.checkout);
+      return;
+    }
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => GuestCheckoutGateSheet(
+        onCreateAccount: () {
+          Navigator.pop(sheetContext);
+          context.push(AppRouter.register);
+        },
+        onLogin: () {
+          Navigator.pop(sheetContext);
+          context.push(AppRouter.checkout);
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _items.isEmpty ? AppColors.surface : AppColors.pageBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'السلة',
-                    style: AppTextStyles.bodyLarge.copyWith(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  if (_items.isNotEmpty)
-                    Text(
-                      '${_items.length} منتجات',
-                      style: AppTextStyles.bodyMedium.copyWith(
-                        fontSize: 13,
-                        color: AppColors.textTertiary,
+    final controller = ref.watch(cartControllerProvider);
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final cart = controller.cart;
+        final items = cart.items;
+        final hasStockIssue = items.any((line) => line.exceedsStock);
+
+        return Scaffold(
+          backgroundColor: items.isEmpty ? AppColors.surface : AppColors.pageBg,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'السلة',
+                        style: AppTextStyles.bodyLarge.copyWith(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _items.isEmpty
-                  ? const EmptyCartView()
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      children: [
-                        ...List.generate(_items.length, (index) {
-                          final item = _items[index];
-                          return CartItemCard(
-                            item: item,
-                            onIncrement: () => setState(() {
-                              item['quantity'] = (item['quantity'] as int) + 1;
-                            }),
-                            onDecrement: () => setState(() {
-                              final qty = item['quantity'] as int;
-                              if (qty > 1) {
-                                item['quantity'] = qty - 1;
-                              } else {
-                                _items.removeAt(index);
-                              }
-                            }),
-                            onRemove: () => setState(() {
-                              _items.removeAt(index);
-                            }),
-                          );
-                        }),
-                        const SizedBox(height: 6),
-                        CartCouponSection(
-                          couponController: _couponController,
-                          isCouponApplied: _isCouponApplied,
-                          appliedCouponCode: _appliedCouponCode,
-                          onApplyCoupon: _applyCoupon,
-                        ),
-                        const SizedBox(height: 16),
-                        CartSummaryCard(
-                          isCouponApplied: _isCouponApplied,
-                          appliedCouponCode: _appliedCouponCode,
-                          subtotal: _subtotal,
-                          offersDiscount: _offersDiscount,
-                          couponDiscount: _couponDiscount,
-                          total: _total,
-                        ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: ElevatedButton(
-                            onPressed: () async {
-                              final auth = ref.read(authStatusProvider);
-                              await auth.initialized;
-                              if (!context.mounted) return;
-                              if (auth.isAuthenticated) {
-                                context.push(AppRouter.checkout);
-                                return;
-                              }
-                              showModalBottomSheet(
-                                context: context,
-                                isScrollControlled: true,
-                                backgroundColor: Colors.transparent,
-                                builder: (sheetContext) =>
-                                    GuestCheckoutGateSheet(
-                                      onCreateAccount: () {
-                                        Navigator.pop(sheetContext);
-                                        context.push(AppRouter.register);
-                                      },
-                                      onLogin: () {
-                                        Navigator.pop(sheetContext);
-                                        context.push(AppRouter.checkout);
-                                      },
-                                    ),
-                              );
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.actionPrimary,
-                              foregroundColor: AppColors.onBrand,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'متابعة الطلب',
-                                  style: AppTextStyles.bodyLarge.copyWith(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.onBrand,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                            ),
+                      if (items.isNotEmpty)
+                        Text(
+                          '${cart.totalItemsCount} منتجات',
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            fontSize: 13,
+                            color: AppColors.textTertiary,
                           ),
                         ),
-                      ],
-                    ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: items.isEmpty
+                      ? const EmptyCartView()
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                          children: [
+                            ...items.map(
+                              (line) => _buildDismissibleItem(controller, line),
+                            ),
+                            const SizedBox(height: 6),
+                            CartCouponSection(
+                              couponController: _couponController,
+                              isCouponApplied: cart.coupon != null,
+                              appliedCouponCode: cart.coupon?.code ?? '',
+                              errorCode: controller.errorMessage,
+                              onApplyCoupon: () async {
+                                final ok = await controller.applyCoupon(
+                                  _couponController.text,
+                                );
+                                if (ok) _couponController.clear();
+                              },
+                              onRemoveCoupon: controller.removeCoupon,
+                            ),
+                            const SizedBox(height: 16),
+                            CartSummaryCard(
+                              isCouponApplied: cart.coupon != null,
+                              appliedCouponCode: cart.coupon?.code ?? '',
+                              subtotal: cart.totals.subtotal,
+                              offersDiscount: cart.totals.offersDiscount,
+                              couponDiscount: cart.totals.couponDiscount,
+                              total: cart.totals.total,
+                            ),
+                          ],
+                        ),
+                ),
+                if (items.isNotEmpty)
+                  CartCheckoutBar(
+                    hasStockIssue: hasStockIssue,
+                    onCheckoutPressed: _onCheckoutPressed,
+                  ),
+              ],
             ),
-          ],
+          ),
+          bottomNavigationBar: CustomBottomNavBar(
+            currentIndex: 2,
+            onTap: (index) {
+              if (index == 0) context.go(AppRouter.home);
+              if (index == 1) context.go(AppRouter.categories);
+              if (index == 2) context.go(AppRouter.cart);
+              if (index == 3) context.go(AppRouter.favorites);
+              if (index == 4) context.go(AppRouter.profile);
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDismissibleItem(CartController controller, CartLine line) {
+    final itemMap = <String, dynamic>{
+      'name': line.product['name'] ?? '',
+      'category': line.product['category'] ?? '',
+      'variant': line.variantLabel,
+      'price': line.finalUnitPrice,
+      'oldPrice': line.unitPrice,
+      'image': line.product['image'] ?? 'assets/images/products/keyboard.png',
+      'quantity': line.quantity,
+    };
+
+    return Dismissible(
+      key: ValueKey(line.variantId),
+      direction: DismissDirection.horizontal,
+      onDismissed: (_) => _handleRemoveLine(controller, line),
+      background: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: AppColors.danger,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        alignment: Alignment.centerRight,
+        child: const Icon(
+          Icons.delete_outline_rounded,
+          color: Colors.white,
+          size: 26,
         ),
       ),
-      bottomNavigationBar: CustomBottomNavBar(
-        currentIndex: 2,
-        onTap: (index) {
-          if (index == 0) context.go(AppRouter.home);
-          if (index == 1) context.go(AppRouter.categories);
-          if (index == 2) context.go(AppRouter.cart);
-          if (index == 3) context.go(AppRouter.favorites);
-          if (index == 4) context.go(AppRouter.profile);
-        },
+      child: CartItemCard(
+        item: itemMap,
+        onIncrement: () =>
+            controller.updateQuantity(line.variantId, line.quantity + 1),
+        onDecrement: () => line.quantity > 1
+            ? controller.updateQuantity(line.variantId, line.quantity - 1)
+            : _handleRemoveLine(controller, line),
+        onRemove: () => _handleRemoveLine(controller, line),
       ),
     );
   }

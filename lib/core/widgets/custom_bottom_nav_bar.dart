@@ -1,21 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:it_tools_app/core/constants/app_assets.dart';
 import 'package:it_tools_app/core/theme/app_colors.dart';
+import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
 
-class CustomBottomNavBar extends StatelessWidget {
+class CustomBottomNavBar extends ConsumerWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
-  final int cartItemsCount;
+  final int? cartItemsCount;
 
   const CustomBottomNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
-    this.cartItemsCount = 3,
+    this.cartItemsCount,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final int effectiveCount = cartItemsCount ?? ref.watch(cartCountProvider);
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
@@ -84,17 +88,17 @@ class CustomBottomNavBar extends StatelessWidget {
                   label: 'الأقسام',
                 ),
 
-                // 3. السلة مع الشارة الذهبية
+                // 3. السلة مع الشارة الذهبية الحقيقية
                 BottomNavigationBarItem(
                   icon: _CartBadgeNavIcon(
                     assetPath: AppAssets.navCartOutline,
                     color: AppColors.textTertiary,
-                    count: cartItemsCount,
+                    count: effectiveCount,
                   ),
                   activeIcon: _CartBadgeNavIcon(
                     assetPath: AppAssets.navCartFilled,
                     color: AppColors.blue,
-                    count: cartItemsCount,
+                    count: effectiveCount,
                   ),
                   label: 'السلة',
                 ),
