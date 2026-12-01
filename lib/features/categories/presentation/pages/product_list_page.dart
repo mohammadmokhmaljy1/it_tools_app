@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:it_tools_app/core/config/app_router.dart';
 
+import 'package:it_tools_app/core/config/app_router.dart';
 import 'package:it_tools_app/core/theme/app_colors.dart';
 import 'package:it_tools_app/core/theme/app_text_styles.dart';
 import 'package:it_tools_app/features/catalog/domain/entities/catalog_entities.dart';
@@ -11,7 +11,7 @@ import 'package:it_tools_app/features/catalog/presentation/providers/catalog_pro
 import 'package:it_tools_app/features/catalog/presentation/providers/product_search_providers.dart';
 import 'package:it_tools_app/features/categories/presentation/widgets/product_list/product_grid_card.dart';
 import 'package:it_tools_app/features/categories/presentation/widgets/product_list/product_list_header.dart';
-import 'package:it_tools_app/features/favorites/presentation/widgets/favorites/favorites_mock_data.dart';
+import 'package:it_tools_app/features/favorites/presentation/providers/favorites_controller.dart';
 import 'package:it_tools_app/features/search/presentation/widgets/filter/filter_bottom_sheet.dart';
 
 class ProductListPage extends ConsumerStatefulWidget {
@@ -69,7 +69,10 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
         : '${value.toStringAsFixed(1)}\$';
   }
 
-  Map<String, dynamic> _toCardMap(ProductSummaryEntity product) {
+  Map<String, dynamic> _toCardMap(
+    ProductSummaryEntity product,
+    FavoritesController favController,
+  ) {
     return {
       'id': product.id,
       'slug': product.slug,
@@ -85,7 +88,7 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
       'image': product.imageUrl,
       'isAvailable': product.inStock,
       'isOutOfStock': !product.inStock,
-      'isFavorite': FavoritesMockData.isFavorite(product.name),
+      'isFavorite': favController.isFavorite(product.id),
     };
   }
 
@@ -202,50 +205,55 @@ class _ProductListPageState extends ConsumerState<ProductListPage> {
       );
     }
 
-    return Column(
-      children: [
-        Expanded(
-          child: GridView.builder(
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            itemCount: productsState.items.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 0.64,
-            ),
-            itemBuilder: (context, i) {
-              final product = productsState.items[i];
-              final cardMap = _toCardMap(product);
-              return ProductGridCard(
-                product: cardMap,
-                onTap: () =>
-                    context.push(AppRouter.productDetails, extra: cardMap),
+    final favController = ref.watch(favoritesControllerProvider);
 
-                onToggleFavorite: () => setState(() {
-                  FavoritesMockData.toggleFavorite(cardMap);
-                }),
-                onAddToCart: () => ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('تمت إضافة "${product.name}" للسلة'),
-                    duration: const Duration(seconds: 1),
-                  ),
+    return ListenableBuilder(
+      listenable: favController,
+      builder: (context, _) {
+        return Column(
+          children: [
+            Expanded(
+              child: GridView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                itemCount: productsState.items.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.64,
                 ),
-              );
-            },
-          ),
-        ),
-        if (productsState.isLoadingMore)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
+                itemBuilder: (context, i) {
+                  final product = productsState.items[i];
+                  final cardMap = _toCardMap(product, favController);
+                  return ProductGridCard(
+                    product: cardMap,
+                    onTap: () =>
+                        context.push(AppRouter.productDetails, extra: cardMap),
+                    onToggleFavorite: () => favController.toggle(product.id),
+                    onAddToCart: () =>
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('تمت إضافة "${product.name}" للسلة'),
+                            duration: const Duration(seconds: 1),
+                          ),
+                        ),
+                  );
+                },
+              ),
             ),
-          ),
-      ],
+            if (productsState.isLoadingMore)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
