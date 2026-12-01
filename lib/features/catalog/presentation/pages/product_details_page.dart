@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:it_tools_app/core/config/app_router.dart';
 import 'package:it_tools_app/core/theme/app_colors.dart';
 import 'package:it_tools_app/core/theme/app_text_styles.dart';
-import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_mock_data.dart';
+import 'package:it_tools_app/features/cart/data/local/catalog_variant_seeds.dart';
+import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
+
 import 'package:it_tools_app/features/catalog/domain/entities/product_details_entities.dart';
 import 'package:it_tools_app/features/catalog/presentation/providers/product_details_providers.dart';
 import 'package:it_tools_app/features/catalog/presentation/widgets/product_details_bottom_bar.dart';
@@ -65,25 +67,34 @@ class _ProductDetailsPageState extends ConsumerState<ProductDetailsPage> {
     return details.images.map((img) => img.url).toList();
   }
 
-  void _addToCart(
+  Future<void> _addToCart(
     ProductDetailsEntity details,
     VariantSelectionState selection,
     String mainImage,
-  ) {
+  ) async {
     final variant = selection.selectedVariant;
     if (!selection.canAddToCart || variant == null) return;
 
-    CartMockData.addItem({
-      'id': details.id,
-      'variantId': variant.id,
-      'name': details.name,
-      'variant': variant.label,
-      'price': variant.finalPriceUsd.toDouble(),
-      'oldPrice': variant.priceUsd.toDouble(),
-      'image': mainImage,
-      'quantity': selection.quantity,
-    });
+    final cartCtrl = ref.read(cartControllerProvider);
+    cartCtrl.registerVariantSeed(
+      CatalogVariantSeed(
+        variantId: variant.id,
+        product: {
+          'id': details.id,
+          'slug': details.slug,
+          'name': details.name,
+          'category': details.categoryName,
+          'image': mainImage,
+        },
+        variantLabel: variant.label,
+        unitPrice: variant.priceUsd.toDouble(),
+        finalUnitPrice: variant.finalPriceUsd.toDouble(),
+        availableStock: variant.stockQty,
+      ),
+    );
+    await cartCtrl.addItem(variant.id, selection.quantity);
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
