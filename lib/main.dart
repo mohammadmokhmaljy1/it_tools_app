@@ -1,29 +1,32 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:it_tools_app/app/app.dart';
+import 'package:it_tools_app/features/favorites/presentation/providers/favorites_controller.dart';
 
 import 'core/auth/auth_status_provider.dart';
 import 'core/network/dio_client.dart';
 
-void main() {
-  // التأكد من تهيئة بيئة الفلاتر قبل تشغيل التطبيق
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
 
-  // تثبيت الاتجاه العمودي فقط للشاشات (Portrait Mode) لتلائم تصميم الموبايل
-  SystemChrome.setPreferredOrientations([
+  await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
-  ]).then((_) {
-    runApp(
-      ProviderScope(
-        overrides: [
-          sessionExpiredCallbackProvider.overrideWith(
-            (ref) => ref.read(authStatusProvider).sessionExpired,
-          ),
-        ],
-        child: const ITToolsApp(),
-      ),
-    );
-  });
+  ]);
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        favoritesSharedPrefsProvider.overrideWithValue(prefs),
+        sessionExpiredCallbackProvider.overrideWith(
+          (ref) => ref.read(authStatusProvider).sessionExpired,
+        ),
+      ],
+      child: const ITToolsApp(),
+    ),
+  );
 }

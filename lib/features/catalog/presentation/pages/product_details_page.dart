@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:it_tools_app/core/config/app_router.dart';
 
+import 'package:it_tools_app/core/config/app_router.dart';
 import 'package:it_tools_app/core/theme/app_colors.dart';
 import 'package:it_tools_app/core/theme/app_text_styles.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_mock_data.dart';
@@ -13,6 +13,7 @@ import 'package:it_tools_app/features/catalog/presentation/widgets/product_detai
 import 'package:it_tools_app/features/catalog/presentation/widgets/product_image_gallery.dart';
 import 'package:it_tools_app/features/catalog/presentation/widgets/product_specs_section.dart';
 import 'package:it_tools_app/features/catalog/presentation/widgets/product_variants_section.dart';
+import 'package:it_tools_app/features/favorites/presentation/providers/favorites_controller.dart';
 
 class ProductDetailsPage extends ConsumerStatefulWidget {
   final Map<String, dynamic>? product;
@@ -26,7 +27,6 @@ class ProductDetailsPage extends ConsumerStatefulWidget {
 class _ProductDetailsPageState extends ConsumerState<ProductDetailsPage> {
   VariantSelectionController? _variantController;
   String? _loadedProductId;
-  bool _isFavorite = false;
 
   String get _idOrSlug =>
       (widget.product?['id'] as String?) ??
@@ -37,7 +37,6 @@ class _ProductDetailsPageState extends ConsumerState<ProductDetailsPage> {
     if (_loadedProductId != details.id || _variantController == null) {
       _loadedProductId = details.id;
       _variantController = VariantSelectionController(details);
-      _isFavorite = details.isFavorite;
     }
   }
 
@@ -106,6 +105,7 @@ class _ProductDetailsPageState extends ConsumerState<ProductDetailsPage> {
     }
 
     final detailsAsync = ref.watch(productDetailsProvider(idOrSlug));
+    final favController = ref.watch(favoritesControllerProvider);
 
     return detailsAsync.when(
       loading: () => const Scaffold(
@@ -154,7 +154,6 @@ class _ProductDetailsPageState extends ConsumerState<ProductDetailsPage> {
           ),
         );
       },
-
       data: (details) {
         _ensureController(details);
         final controller = _variantController!;
@@ -174,11 +173,16 @@ class _ProductDetailsPageState extends ConsumerState<ProductDetailsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ProductImageGallery(
-                    images: galleryImages,
-                    isFavorite: _isFavorite,
-                    onToggleFavorite: () =>
-                        setState(() => _isFavorite = !_isFavorite),
+                  ListenableBuilder(
+                    listenable: favController,
+                    builder: (context, _) {
+                      return ProductImageGallery(
+                        images: galleryImages,
+                        isFavorite: favController.isFavorite(details.id),
+                        onToggleFavorite: () =>
+                            favController.toggle(details.id),
+                      );
+                    },
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
