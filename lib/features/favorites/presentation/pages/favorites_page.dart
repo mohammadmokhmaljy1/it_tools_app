@@ -28,6 +28,19 @@ class FavoritesPage extends ConsumerWidget {
       builder: (context, _) {
         final products = controller.products;
         final isEmpty = !controller.isLoading && products.isEmpty;
+        final errorMessage = controller.errorMessage;
+        if (errorMessage != null && errorMessage.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            controller.clearError();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(errorMessage),
+                backgroundColor: AppColors.danger,
+              ),
+            );
+          });
+        }
 
         return Scaffold(
           backgroundColor: isEmpty ? AppColors.surface : AppColors.pageBg,
