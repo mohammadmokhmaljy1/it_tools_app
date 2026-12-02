@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
 import 'package:it_tools_app/features/checkout/data/repositories/fake_checkout_repository.dart';
 import 'package:it_tools_app/features/checkout/domain/repositories/checkout_repository.dart';
 import 'package:it_tools_app/features/orders/data/repositories/fake_orders_repository.dart';
@@ -14,5 +15,8 @@ final ordersRepositoryProvider = Provider<OrdersRepository>((ref) {
 
 final checkoutRepositoryProvider = Provider<CheckoutRepository>((ref) {
   final ordersRepo = ref.watch(fakeOrdersRepositoryProvider);
-  return FakeCheckoutRepository(ordersRepository: ordersRepo);
+  return FakeCheckoutRepository(
+    ordersRepository: ordersRepo,
+    cartRepository: ref.watch(cartRepositoryProvider),
+  );
 });

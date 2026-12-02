@@ -1,4 +1,4 @@
-import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_mock_data.dart';
+import 'package:it_tools_app/features/cart/domain/repositories/cart_repository.dart';
 import 'package:it_tools_app/features/checkout/domain/entities/checkout_entities.dart';
 import 'package:it_tools_app/features/checkout/domain/repositories/checkout_repository.dart';
 import 'package:it_tools_app/features/orders/data/repositories/fake_orders_repository.dart';
@@ -7,11 +7,13 @@ import 'package:it_tools_app/features/orders/domain/entities/order_status.dart';
 
 class FakeCheckoutRepository implements CheckoutRepository {
   final FakeOrdersRepository _ordersRepository;
+  final CartRepository _cartRepository;
   final double _exchangeRate;
   final bool _pickupOnly;
 
   FakeCheckoutRepository({
     required this._ordersRepository,
+    required this._cartRepository,
     this._exchangeRate = 11500.0,
     this._pickupOnly = false,
   });
@@ -69,23 +71,9 @@ class FakeCheckoutRepository implements CheckoutRepository {
     String? governorateId,
     String? couponCode,
   }) async {
-    final items = CartMockData.items;
-    double subtotal = 0;
-    double afterOffers = 0;
-
-    for (final item in items) {
-      final qty = (item['quantity'] as num?)?.toInt() ?? 1;
-      final price = (item['price'] as num?)?.toDouble() ?? 0.0;
-      final oldPrice = (item['oldPrice'] as num?)?.toDouble() ?? price;
-      subtotal += oldPrice * qty;
-      afterOffers += price * qty;
-    }
-
-    final offersDiscount = (subtotal - afterOffers).clamp(0.0, double.infinity);
-    final normalizedCoupon = (couponCode ?? '').trim().toUpperCase();
-    final couponDiscount = normalizedCoupon == 'UNI15'
-        ? double.parse((afterOffers * 0.15).toStringAsFixed(2))
-        : 0.0;
+    // الحساب يعتمد على السلة الفعلية (نفس مستودع CartController)
+    final cart = await _cartRepository.getCart();
+    final totals = cart.totals;
 
     double shippingFee = 0.0;
     if (deliveryMethod == DeliveryMethod.shipping) {
@@ -97,7 +85,7 @@ class FakeCheckoutRepository implements CheckoutRepository {
     }
 
     final totalUsd = double.parse(
-      (afterOffers - couponDiscount + shippingFee)
+      (totals.total + shippingFee)
           .clamp(0.0, double.infinity)
           .toStringAsFixed(2),
     );
@@ -106,9 +94,9 @@ class FakeCheckoutRepository implements CheckoutRepository {
     );
 
     return CheckoutPreview(
-      subtotal: double.parse(subtotal.toStringAsFixed(2)),
-      offersDiscount: double.parse(offersDiscount.toStringAsFixed(2)),
-      couponDiscount: couponDiscount,
+      subtotal: double.parse(totals.subtotal.toStringAsFixed(2)),
+      offersDiscount: double.parse(totals.offersDiscount.toStringAsFixed(2)),
+      couponDiscount: double.parse(totals.couponDiscount.toStringAsFixed(2)),
       shippingFee: shippingFee,
       totalUsd: totalUsd,
       exchangeRate: _exchangeRate,
@@ -118,8 +106,8 @@ class FakeCheckoutRepository implements CheckoutRepository {
 
   @override
   Future<Order> placeOrder(PlaceOrderRequest request) async {
-    final items = CartMockData.items;
-    if (items.isEmpty) {
+    final cart = await _cartRepository.getCart();
+    if (cart.isEmpty) {
       throw StateError('CART_EMPTY');
     }
 
@@ -147,18 +135,16 @@ class FakeCheckoutRepository implements CheckoutRepository {
     final now = DateTime.now();
     final orderNumber = 'IT-${now.year}-${now.millisecondsSinceEpoch % 10000}';
 
-    final orderItems = items
-        .asMap()
-        .entries
+    final orderItems = cart.items
         .map(
-          (entry) => OrderItem(
-            productId: 'p${entry.key + 1}',
-            variantId: 'v${entry.key + 1}',
-            productName: (entry.value['name'] ?? '').toString(),
-            variantLabel: (entry.value['variant'] ?? '').toString(),
-            imageUrl: (entry.value['image'] ?? '').toString(),
-            unitPrice: (entry.value['price'] as num?)?.toDouble() ?? 0.0,
-            quantity: (entry.value['quantity'] as num?)?.toInt() ?? 1,
+          (line) => OrderItem(
+            productId: (line.product['id'] ?? line.variantId).toString(),
+            variantId: line.variantId,
+            productName: (line.product['name'] ?? '').toString(),
+            variantLabel: line.variantLabel,
+            imageUrl: (line.product['image'] ?? '').toString(),
+            unitPrice: line.finalUnitPrice,
+            quantity: line.quantity,
           ),
         )
         .toList();
@@ -194,8 +180,8 @@ class FakeCheckoutRepository implements CheckoutRepository {
       createdAt: now,
     );
 
+    // تفريغ السلة مسؤولية CartController بعد نجاح الطلب
     _ordersRepository.insertNewOrder(createdOrder);
-    CartMockData.items.clear();
     return createdOrder;
   }
 }
