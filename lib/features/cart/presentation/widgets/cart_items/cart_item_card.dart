@@ -22,6 +22,8 @@ class CartItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final double price = (item['price'] as num).toDouble();
     final int quantity = item['quantity'] as int;
+    final int availableStock = (item['availableStock'] as num?)?.toInt() ?? 99;
+    final bool isOutOfStock = availableStock <= 0;
 
     return InkWell(
       onTap: () {
@@ -43,7 +45,11 @@ class CartItemCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.borderDefault),
+          border: Border.all(
+            color: isOutOfStock
+                ? AppColors.danger.withValues(alpha: 0.45)
+                : AppColors.borderDefault,
+          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -57,11 +63,14 @@ class CartItemCard extends StatelessWidget {
                 color: AppColors.subtle,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Image.asset(item['image'] as String, fit: BoxFit.contain),
+              child: Image.asset(
+                item['image'] as String,
+                fit: FitFitContainFallback.contain,
+              ),
             ),
             const SizedBox(width: 12),
 
-            // 2. الوسط: اسم المنتج + المتغير (اللون) + السعر
+            // 2. الوسط: اسم المنتج + المتغير (اللون) + السعر + تنبيه نفاد المخزون إن وجد
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,6 +103,25 @@ class CartItemCard extends StatelessWidget {
                       color: AppColors.textPrimary,
                     ),
                   ),
+                  if (isOutOfStock) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerBg,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'غير متوفر حالياً',
+                        style: AppTextStyles.captionStrong.copyWith(
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -122,8 +150,8 @@ class CartItemCard extends StatelessWidget {
                   children: [
                     _qtyButton(
                       icon: Icons.add_rounded,
-                      isPrimary: true,
-                      onTap: onIncrement,
+                      isPrimary: !isOutOfStock,
+                      onTap: isOutOfStock ? null : onIncrement,
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -154,8 +182,9 @@ class CartItemCard extends StatelessWidget {
   Widget _qtyButton({
     required IconData icon,
     required bool isPrimary,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
   }) {
+    final bool isDisabled = onTap == null;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -163,18 +192,26 @@ class CartItemCard extends StatelessWidget {
         width: 28,
         height: 28,
         decoration: BoxDecoration(
-          color: isPrimary ? AppColors.blue : AppColors.surface,
+          color: isDisabled
+              ? AppColors.subtle
+              : (isPrimary ? AppColors.blue : AppColors.surface),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isPrimary ? AppColors.blue : AppColors.borderDefault,
+            color: isDisabled
+                ? AppColors.borderDefault
+                : (isPrimary ? AppColors.blue : AppColors.borderDefault),
           ),
         ),
         child: Icon(
           icon,
           size: 16,
-          color: isPrimary ? AppColors.onBrand : AppColors.textPrimary,
+          color: isDisabled
+              ? AppColors.textTertiary
+              : (isPrimary ? AppColors.onBrand : AppColors.textPrimary),
         ),
       ),
     );
   }
 }
+
+typedef FitFitContainFallback = BoxFit;

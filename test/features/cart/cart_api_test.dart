@@ -1,6 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:it_tools_app/features/cart/presentation/pages/cart_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:it_tools_app/core/auth/auth_status_provider.dart';
@@ -233,6 +236,74 @@ void main() {
       await controller.addItem('var-stock', 5);
       expect(controller.cart.items.single.quantity, 2);
       expect(controller.errorMessage, contains('2'));
+    },
+  );
+  testWidgets(
+    'displays غير متوفر حالياً on CartItemCard when availableStock <= 0',
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.com'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path == '/cart' && options.method == 'GET') {
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'data': {
+                      'items': [
+                        {
+                          'id': 'item-oos',
+                          'variantId': 'var-oos',
+                          'product': {
+                            'id': 'p-oos',
+                            'name': 'سماعة رأس نفد مخزونها',
+                            'image': 'assets/images/products/keyboard_mech.png',
+                          },
+                          'unitPriceUsd': 45,
+                          'finalUnitPriceUsd': 45,
+                          'quantity': 1,
+                          'inStock': false,
+                          'availableStock': 0,
+                        },
+                      ],
+                      'totals': {'subtotalUsd': 45, 'totalUsd': 45},
+                    },
+                  },
+                ),
+              );
+            }
+            return handler.next(options);
+          },
+        ),
+      );
+
+      final auth = AuthStatusNotifier(TokenStorage());
+      await auth.setAuthenticated(accessToken: 'acc', refreshToken: 'ref');
+
+      final container = ProviderContainer(
+        overrides: [
+          authStatusProvider.overrideWith((ref) => auth),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          cartRemoteDataSourceProvider.overrideWithValue(
+            CartRemoteDataSourceImpl(dio),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: CartPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('سماعة رأس نفد مخزونها'), findsOneWidget);
+      expect(find.text('غير متوفر حالياً'), findsOneWidget);
     },
   );
 }

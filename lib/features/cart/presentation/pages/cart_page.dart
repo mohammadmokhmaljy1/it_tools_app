@@ -232,6 +232,7 @@ class _CartPageState extends ConsumerState<CartPage> {
       'oldPrice': line.unitPrice,
       'image': line.product['image'] ?? 'assets/images/products/keyboard.png',
       'quantity': line.quantity,
+      'availableStock': line.availableStock,
     };
 
     return Dismissible(
