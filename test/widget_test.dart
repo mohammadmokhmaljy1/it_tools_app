@@ -217,6 +217,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('طلب #${createdOrder.number}'), findsOneWidget);
+      expect(find.text(createdOrder.items.first.productName), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
