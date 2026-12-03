@@ -1,20 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/entities/order_entities.dart';
+import '../../domain/entities/order_status.dart';
 import '../models/order_preview.dart';
 
 class OrderDetailsPage extends ConsumerWidget {
-  const OrderDetailsPage({super.key, required this.order, this.onRate});
+  const OrderDetailsPage({
+    super.key,
+    required this.order,
+    this.domainOrder,
+    this.onRate,
+  });
 
   final OrderPreview order;
+  final Order? domainOrder;
   final VoidCallback? onRate;
 
-  bool get isOrderCompleted => order == OrderPreview.completed;
-  bool get canCancel =>
-      order == OrderPreview.newOrder || order == OrderPreview.shipping;
+  bool get isOrderCompleted => domainOrder != null
+      ? domainOrder!.status == OrderStatus.completed
+      : order == OrderPreview.completed;
+
+  bool get canCancel => domainOrder != null
+      ? domainOrder!.canCancel
+      : (order == OrderPreview.newOrder || order == OrderPreview.shipping);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final savedOrder = domainOrder;
+    final totals = savedOrder?.totals;
+    final products =
+        savedOrder?.items
+            .map(
+              (item) => (
+                name: item.productName,
+                details: '${item.variantLabel} · ${item.quantity} ×',
+                price: _usd(item.unitPrice * item.quantity),
+                assetPath: item.imageUrl,
+              ),
+            )
+            .toList() ??
+        orderPreviewProducts;
+    final displayTitle = domainOrder != null
+        ? 'طلب #${domainOrder!.number}'
+        : 'طلب #${order.id}';
+
     return Scaffold(
       backgroundColor: const Color(0xFFF4FBFF),
       appBar: AppBar(
@@ -50,13 +80,14 @@ class OrderDetailsPage extends ConsumerWidget {
           ),
         ),
         title: Text(
-          'طلب #${order.id}',
+          displayTitle,
           style: const TextStyle(
             color: Colors.black,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
         ),
+
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -177,11 +208,11 @@ class OrderDetailsPage extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Align(
+                    Align(
                       alignment: Alignment.centerRight,
                       child: Text(
-                        'المنتجات (3)',
-                        style: TextStyle(
+                        'المنتجات (${products.length})',
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
                           color: Colors.black87,
@@ -189,8 +220,7 @@ class OrderDetailsPage extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    for (final (index, product)
-                        in orderPreviewProducts.indexed) ...[
+                    for (final (index, product) in products.indexed) ...[
                       if (index > 0)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
@@ -263,16 +293,34 @@ class OrderDetailsPage extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Divider(color: Color(0xFFF1F5F9)),
                     ),
-                    _buildFinancialRow('المجموع الفرعي', '\$106.60'),
+                    _buildFinancialRow(
+                      'المجموع الفرعي',
+                      totals == null ? '\$106.60' : _usd(totals.subtotal),
+                    ),
                     const SizedBox(height: 6),
-                    _buildFinancialRow('الخصومات', '-\$23.13', isGreen: true),
+                    _buildFinancialRow(
+                      'الخصومات',
+                      totals == null
+                          ? '-\$23.13'
+                          : _usd(
+                              -(totals.offersDiscount + totals.couponDiscount),
+                            ),
+                      isGreen: true,
+                    ),
                     const SizedBox(height: 6),
-                    _buildFinancialRow('التوصيل', '\$3.00'),
+                    _buildFinancialRow(
+                      'التوصيل',
+                      totals == null ? '\$3.00' : _usd(totals.shippingFee),
+                    ),
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Divider(color: Color(0xFFF1F5F9)),
                     ),
-                    _buildFinancialRow('الإجمالي', '\$86.47', isBold: true),
+                    _buildFinancialRow(
+                      'الإجمالي',
+                      totals == null ? '\$86.47' : _usd(totals.totalUsd),
+                      isBold: true,
+                    ),
                   ],
                 ),
               ),
@@ -682,8 +730,12 @@ class OrderDetailsPage extends ConsumerWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: Image.asset(
-              assetPath,
+            child: Image(
+              image:
+                  assetPath.startsWith('https://') ||
+                      assetPath.startsWith('http://')
+                  ? NetworkImage(assetPath)
+                  : AssetImage(assetPath),
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) {
                 return const Icon(
@@ -698,6 +750,8 @@ class OrderDetailsPage extends ConsumerWidget {
       ],
     );
   }
+
+  String _usd(double value) => '\$${value.toStringAsFixed(2)}';
 
   // معلومات التوصيل
   Widget _buildInfoRow(String label, String value) {

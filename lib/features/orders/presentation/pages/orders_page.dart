@@ -1,11 +1,12 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_router.dart';
 import '../../../../core/constants/app_assets.dart';
-import '../models/order_preview.dart';
-
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../checkout/presentation/providers/checkout_providers.dart';
+import '../../domain/entities/order_entities.dart';
+import '../../domain/entities/order_status.dart';
 
 class OrdersPage extends ConsumerStatefulWidget {
   const OrdersPage({super.key});
@@ -30,8 +31,30 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
     super.dispose();
   }
 
+  (Color bg, Color text) _statusColors(OrderStatus status) {
+    return switch (status) {
+      OrderStatus.newOrder => (
+        const Color(0xFFE3F2FD),
+        const Color(0xFF1976D2),
+      ),
+      OrderStatus.confirmed ||
+      OrderStatus.outForDelivery ||
+      OrderStatus.readyForPickup ||
+      OrderStatus.completed => (
+        const Color(0xFFE8F5E9),
+        const Color(0xFF388E3C),
+      ),
+      OrderStatus.cancelled || OrderStatus.refused || OrderStatus.returned => (
+        const Color(0xFFFFEBEE),
+        const Color(0xFFD32F2F),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ordersRepo = ref.watch(ordersRepositoryProvider);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
@@ -44,7 +67,13 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
             color: Colors.black87,
             size: 20,
           ),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(AppRouter.home);
+            }
+          },
         ),
         title: const Text(
           'طلباتي',
@@ -55,109 +84,133 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
           ),
         ),
       ),
-      body: Column(
-        children: [
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12),
+      body: FutureBuilder<List<Order>>(
+        future: ordersRepo.getOrders(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final allOrders = snapshot.data ?? const <Order>[];
+          final openOrders = allOrders
+              .where((o) => o.status.isOpen)
+              .toList(growable: false);
+          final closedOrders = allOrders
+              .where((o) => !o.status.isOpen)
+              .toList(growable: false);
+
+          return Column(
+            children: [
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: TabBar(
+                    controller: _tabController,
+                    indicator: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    labelColor: const Color(0xFF0077B6),
+                    unselectedLabelColor: Colors.grey,
+                    labelStyle: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                    unselectedLabelStyle: const TextStyle(
+                      fontWeight: FontWeight.normal,
+                      fontSize: 14,
+                    ),
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    dividerColor: Colors.transparent,
+                    tabs: [
+                      Tab(text: 'الحالية (${openOrders.length})'),
+                      const Tab(text: 'السابقة'),
+                    ],
+                  ),
+                ),
               ),
-              child: TabBar(
-                controller: _tabController,
-                indicator: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildOrdersList(openOrders),
+                    _buildOrdersList(closedOrders),
                   ],
                 ),
-                labelColor: const Color(0xFF0077B6),
-                unselectedLabelColor: Colors.grey,
-                labelStyle: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-                unselectedLabelStyle: const TextStyle(
-                  fontWeight: FontWeight.normal,
-                  fontSize: 14,
-                ),
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                tabs: const [
-                  Tab(text: 'الحالية (2)'),
-                  Tab(text: 'السابقة'),
-                ],
               ),
-            ),
-          ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                // تاب الطلبات الحالية
-                ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _buildOrderCard(
-                      order: OrderPreview.newOrder,
-                      date: '10 تشرين الثاني 2026 - 3 منتجات',
-                      statusColor: const Color(0xFFE3F2FD),
-                      textColor: const Color(0xFF1976D2),
-                      total: '\$76.50',
-                    ),
-                    const SizedBox(height: 16),
-                    _buildOrderCard(
-                      order: OrderPreview.shipping,
-                      date: '10 تشرين الثاني 2026 - 3 منتجات',
-                      statusColor: const Color(0xFFE8F5E9),
-                      textColor: const Color(0xFF388E3C),
-                      total: '\$76.50',
-                    ),
-                  ],
-                ),
-                // تاب الطلبات السابقة
-                ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _buildOrderCard(
-                      order: OrderPreview.completed,
-                      date: '10 تشرين الثاني 2026 - 3 منتجات',
-                      statusColor: const Color(0xFFE8F5E9),
-                      textColor: const Color(0xFF388E3C),
-                      total: '\$76.50',
-                    ),
-                    const SizedBox(height: 16),
-                    _buildOrderCard(
-                      order: OrderPreview.cancelled,
-                      date: '10 تشرين الثاني 2026 - 3 منتجات',
-                      statusColor: const Color(0xFFFFEBEE),
-                      textColor: const Color(0xFFD32F2F),
-                      total: '\$76.50',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 
+  Widget _buildOrdersList(List<Order> orders) {
+    if (orders.isEmpty) {
+      return const Center(
+        child: Text(
+          'لا توجد طلبات في هذا القسم حالياً',
+          style: TextStyle(color: Colors.grey, fontSize: 14),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: orders.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 16),
+      itemBuilder: (context, index) {
+        final order = orders[index];
+        final (statusColor, textColor) = _statusColors(order.status);
+        final itemsCount = order.items.fold<int>(
+          0,
+          (sum, item) => sum + item.quantity,
+        );
+        final dateLabel =
+            '${order.createdAt.year}/${order.createdAt.month}/${order.createdAt.day} - $itemsCount منتجات';
+
+        return _buildOrderCard(
+          order: order,
+          date: dateLabel,
+          statusColor: statusColor,
+          textColor: textColor,
+          total: '\$${order.totals.totalUsd.toStringAsFixed(2)}',
+        );
+      },
+    );
+  }
+
   Widget _buildOrderCard({
-    required OrderPreview order,
+    required Order order,
     required String date,
     required Color statusColor,
     required Color textColor,
     required String total,
   }) {
+    final thumbs = order.items.isEmpty
+        ? const [
+            AppAssets.productMouse,
+            AppAssets.productKeyboard,
+            AppAssets.productHeadset,
+          ]
+        : order.items.take(3).map((e) => e.imageUrl).toList();
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -189,7 +242,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    order.label,
+                    order.status.arabicLabel,
                     style: TextStyle(
                       color: textColor,
                       fontSize: 12,
@@ -198,7 +251,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
                   ),
                 ),
                 Text(
-                  'طلب #${order.id}',
+                  'طلب #${order.number}',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -219,11 +272,10 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                _buildProductThumbnail(AppAssets.productMouse),
-                const SizedBox(width: 8),
-                _buildProductThumbnail(AppAssets.productKeyboard),
-                const SizedBox(width: 8),
-                _buildProductThumbnail(AppAssets.productHeadset),
+                for (int i = 0; i < thumbs.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  _buildProductThumbnail(thumbs[i]),
+                ],
               ],
             ),
             const Padding(
