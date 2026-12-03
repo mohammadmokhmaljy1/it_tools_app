@@ -23,7 +23,13 @@ final favoritesRemoteDataSourceProvider = Provider<FavoritesRemoteDataSource>((
 
 final favoritesRepositoryProvider = Provider<FavoritesRepository>((ref) {
   final remoteDataSource = ref.watch(favoritesRemoteDataSourceProvider);
-  return FavoritesRepositoryImpl(remoteDataSource: remoteDataSource);
+  final repository = FavoritesRepositoryImpl(
+    remoteDataSource: remoteDataSource,
+  );
+  final auth = ref.watch(authStatusProvider);
+  auth.addListener(repository.resetSession);
+  ref.onDispose(() => auth.removeListener(repository.resetSession));
+  return repository;
 });
 
 final favoritesControllerProvider = ChangeNotifierProvider<FavoritesController>(
@@ -198,6 +204,7 @@ class FavoritesController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sessionVersion++;
     _auth?.removeListener(_onAuthChanged);
     super.dispose();
   }
