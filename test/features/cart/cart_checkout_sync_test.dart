@@ -108,6 +108,9 @@ class _SyncMockCartRemoteDataSource implements CartRemoteDataSource {
   @override
   Future<CartModel> mergeGuestCart(List<Map<String, dynamic>> items) async =>
       _build();
+
+  @override
+  Future<List<CouponInfoModel>> getMyCoupons() => throw UnimplementedError();
 }
 
 void main() {

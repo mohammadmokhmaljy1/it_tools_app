@@ -13,6 +13,7 @@ import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_
 import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_coupon_section.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_item_card.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/cart_summary_card.dart';
+import 'package:it_tools_app/features/cart/presentation/widgets/cart_items/my_coupons_sheet.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/empty_cart/empty_cart_view.dart';
 import 'package:it_tools_app/features/cart/presentation/widgets/guest_gate/guest_checkout_gate_sheet.dart';
 
@@ -54,6 +55,63 @@ class _CartPageState extends ConsumerState<CartPage> {
       );
   }
 
+  void _openLoginGate({String resumePath = AppRouter.cart}) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => GuestCheckoutGateSheet(
+        onCreateAccount: () {
+          Navigator.pop(sheetContext);
+          context.push(
+            Uri(
+              path: AppRouter.register,
+              queryParameters: {'from': resumePath},
+            ).toString(),
+          );
+        },
+        onLogin: () {
+          Navigator.pop(sheetContext);
+          context.push(
+            Uri(
+              path: AppRouter.login,
+              queryParameters: {'from': resumePath},
+            ).toString(),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _handleApplyCoupon(
+    CartController controller,
+    String code,
+  ) async {
+    final outcome = await controller.applyCouponWithAuthCheck(code);
+    if (!mounted) return;
+    if (outcome == CouponApplyOutcome.applied) {
+      _couponController.clear();
+      return;
+    }
+    if (outcome == CouponApplyOutcome.requiresLogin) {
+      _openLoginGate(resumePath: AppRouter.cart);
+    }
+  }
+
+  Future<void> _handleOpenMyCoupons(CartController controller) async {
+    final auth = ref.read(authStatusProvider);
+    await auth.initialized;
+    if (!mounted) return;
+    if (!auth.isAuthenticated) {
+      _openLoginGate(resumePath: AppRouter.cart);
+      return;
+    }
+    await showMyCouponsSheet(
+      context,
+      onSelectCoupon: (code) => _handleApplyCoupon(controller, code),
+    );
+  }
+
   Future<void> _onCheckoutPressed() async {
     final auth = ref.read(authStatusProvider);
     await auth.initialized;
@@ -62,21 +120,7 @@ class _CartPageState extends ConsumerState<CartPage> {
       context.push(AppRouter.checkout);
       return;
     }
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => GuestCheckoutGateSheet(
-        onCreateAccount: () {
-          Navigator.pop(sheetContext);
-          context.push(AppRouter.register);
-        },
-        onLogin: () {
-          Navigator.pop(sheetContext);
-          context.push(AppRouter.checkout);
-        },
-      ),
-    );
+    _openLoginGate(resumePath: AppRouter.checkout);
   }
 
   @override
@@ -133,14 +177,16 @@ class _CartPageState extends ConsumerState<CartPage> {
                               couponController: _couponController,
                               isCouponApplied: cart.coupon != null,
                               appliedCouponCode: cart.coupon?.code ?? '',
+                              appliedCouponDescription:
+                                  cart.coupon?.description,
                               errorCode: controller.errorMessage,
-                              onApplyCoupon: () async {
-                                final ok = await controller.applyCoupon(
-                                  _couponController.text,
-                                );
-                                if (ok) _couponController.clear();
-                              },
+                              onApplyCoupon: () => _handleApplyCoupon(
+                                controller,
+                                _couponController.text,
+                              ),
                               onRemoveCoupon: controller.removeCoupon,
+                              onOpenMyCoupons: () =>
+                                  _handleOpenMyCoupons(controller),
                             ),
                             const SizedBox(height: 16),
                             CartSummaryCard(

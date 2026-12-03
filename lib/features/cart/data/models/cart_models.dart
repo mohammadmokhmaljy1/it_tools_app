@@ -139,6 +139,48 @@ class AppliedCouponModel {
   }
 }
 
+class CouponInfoModel {
+  final String id;
+  final String code;
+  final String description;
+  final double? minOrderUsd;
+  final DateTime? expiresAt;
+  final String? organizationName;
+
+  const CouponInfoModel({
+    required this.id,
+    required this.code,
+    required this.description,
+    this.minOrderUsd,
+    this.expiresAt,
+    this.organizationName,
+  });
+
+  bool get isOrgExclusive =>
+      organizationName != null && organizationName!.trim().isNotEmpty;
+
+  factory CouponInfoModel.fromJson(Map<String, dynamic> json) {
+    final org = json['organization'];
+    final orgName = org is Map<String, dynamic>
+        ? (org['name'] ?? '').toString()
+        : (json['organizationName'] ?? json['orgName'] ?? '').toString();
+
+    final rawMin =
+        json['minOrderUsd'] ?? json['minAmountUsd'] ?? json['minOrder'];
+    final rawExpiry = json['expiresAt'] ?? json['endsAt'] ?? json['validUntil'];
+
+    return CouponInfoModel(
+      id: (json['id'] ?? json['code'] ?? '').toString(),
+      code: (json['code'] ?? '').toString(),
+      description: (json['description'] ?? json['title'] ?? 'كوبون خصم')
+          .toString(),
+      minOrderUsd: rawMin is num ? rawMin.toDouble() : null,
+      expiresAt: rawExpiry is String ? DateTime.tryParse(rawExpiry) : null,
+      organizationName: orgName.trim().isEmpty ? null : orgName.trim(),
+    );
+  }
+}
+
 class CartTotalsModel {
   final double subtotal;
   final double offersDiscount;

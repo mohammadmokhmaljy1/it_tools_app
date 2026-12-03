@@ -30,6 +30,7 @@ abstract interface class CartRemoteDataSource {
   Future<CartModel> mergeGuestCart(List<Map<String, dynamic>> items);
   Future<CartModel> applyCoupon(String code);
   Future<CartModel> removeCoupon();
+  Future<List<CouponInfoModel>> getMyCoupons();
 }
 
 class CartRemoteDataSourceImpl implements CartRemoteDataSource {
@@ -132,6 +133,25 @@ class CartRemoteDataSourceImpl implements CartRemoteDataSource {
     return _execute(() async {
       final response = await _dio.delete<Map<String, dynamic>>('/cart/coupon');
       return _parseCart(response.data);
+    });
+  }
+
+  @override
+  Future<List<CouponInfoModel>> getMyCoupons() {
+    return _execute(() async {
+      final response = await _dio.get<Map<String, dynamic>>('/coupons');
+      final rawData = response.data?['data'];
+      final list = rawData is List
+          ? rawData
+          : (rawData is Map<String, dynamic>
+                ? (rawData['coupons'] as List<dynamic>? ??
+                      rawData['items'] as List<dynamic>? ??
+                      const [])
+                : const []);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(CouponInfoModel.fromJson)
+          .toList();
     });
   }
 

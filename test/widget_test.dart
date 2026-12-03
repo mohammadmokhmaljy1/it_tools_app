@@ -63,6 +63,9 @@ class _EmptyCartRemoteDataSource implements CartRemoteDataSource {
     required String itemId,
     required int quantity,
   }) async => _empty;
+
+  @override
+  Future<List<CouponInfoModel>> getMyCoupons() => throw UnimplementedError();
 }
 
 void main() {
