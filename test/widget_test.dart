@@ -28,7 +28,6 @@ import 'package:it_tools_app/features/onboarding/presentation/providers/app_conf
 import 'package:it_tools_app/features/orders/data/repositories/fake_orders_repository.dart';
 import 'package:it_tools_app/features/orders/presentation/pages/orders_page.dart';
 
-
 class _EmptyCartRemoteDataSource implements CartRemoteDataSource {
   CartModel get _empty => CartModel.fromJson(const {});
 
@@ -46,7 +45,6 @@ class _EmptyCartRemoteDataSource implements CartRemoteDataSource {
 
   @override
   Future<CartModel> getCart() async => _empty;
-
 
   @override
   Future<CartModel> mergeGuestCart(List<Map<String, dynamic>> items) async =>
@@ -286,7 +284,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('طلب #${createdOrder.number}'), findsOneWidget);
-expect(tester.takeException(), isNull);
-},
-);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
