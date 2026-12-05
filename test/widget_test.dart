@@ -18,12 +18,14 @@ import 'package:it_tools_app/features/cart/data/models/cart_models.dart';
 import 'package:it_tools_app/features/cart/data/repositories/fake_cart_repository.dart';
 import 'package:it_tools_app/features/cart/presentation/pages/cart_page.dart';
 import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
+import 'package:it_tools_app/features/checkout/data/repositories/fake_checkout_repository.dart';
 import 'package:it_tools_app/features/checkout/presentation/pages/checkout_page.dart';
 import 'package:it_tools_app/features/checkout/presentation/pages/guest_checkout_gate_page.dart';
 import 'package:it_tools_app/features/checkout/presentation/providers/checkout_providers.dart';
 import 'package:it_tools_app/features/home/presentation/pages/home_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/pages/onboarding_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/providers/app_config_provider.dart';
+import 'package:it_tools_app/features/orders/data/repositories/fake_orders_repository.dart';
 import 'package:it_tools_app/features/orders/presentation/pages/orders_page.dart';
 
 class _EmptyCartRemoteDataSource implements CartRemoteDataSource {
@@ -224,11 +226,19 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final cartRepo = FakeCartRepository(localStore: LocalCartStore(prefs));
       await cartRepo.addItem(CatalogVariantSeed.defaults.first.variantId, 1);
+      final ordersRepo = FakeOrdersRepository();
 
       final container = ProviderContainer(
         overrides: [
           appConfigProvider.overrideWith((ref) async => null),
           cartRepositoryProvider.overrideWithValue(cartRepo),
+          fakeOrdersRepositoryProvider.overrideWithValue(ordersRepo),
+          checkoutRepositoryProvider.overrideWithValue(
+            FakeCheckoutRepository(
+              ordersRepository: ordersRepo,
+              cartRepository: cartRepo,
+            ),
+          ),
         ],
       );
       addTearDown(container.dispose);
