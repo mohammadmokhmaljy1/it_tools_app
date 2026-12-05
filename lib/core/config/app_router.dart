@@ -53,7 +53,10 @@ class AppRouter {
       path == orders || path.startsWith('$orders/');
 
   static bool _canResume(String path) =>
-      path == checkout || _isOrderPath(path) || path.startsWith('$ratings/');
+      path == cart ||
+      path == checkout ||
+      _isOrderPath(path) ||
+      path.startsWith('$ratings/');
 
   static String? _resolveResumeLocation(String? from) {
     final destination = from == null ? null : Uri.tryParse(from);
@@ -83,7 +86,8 @@ class AppRouter {
     redirect: (_, state) async {
       final path = state.uri.path;
       final protected =
-          (_canResume(path) && path != checkout) || path == orderSuccess;
+          (_canResume(path) && path != checkout && path != cart) ||
+          path == orderSuccess;
       if (!protected && path != login && path != guestCheckoutGate) {
         return null;
       }

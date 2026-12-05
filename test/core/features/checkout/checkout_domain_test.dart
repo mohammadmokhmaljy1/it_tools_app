@@ -7,8 +7,10 @@ import 'package:it_tools_app/features/cart/data/local/local_cart_store.dart';
 import 'package:it_tools_app/features/cart/data/repositories/fake_cart_repository.dart';
 import 'package:it_tools_app/features/cart/domain/repositories/cart_repository.dart';
 import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
+import 'package:it_tools_app/features/checkout/data/repositories/fake_checkout_repository.dart';
 import 'package:it_tools_app/features/checkout/domain/entities/checkout_entities.dart';
 import 'package:it_tools_app/features/checkout/presentation/providers/checkout_providers.dart';
+import 'package:it_tools_app/features/orders/data/repositories/fake_orders_repository.dart';
 import 'package:it_tools_app/features/orders/domain/entities/order_status.dart';
 
 void main() {
@@ -20,9 +22,19 @@ void main() {
       final defaultVariantId = CatalogVariantSeed.defaults.first.variantId;
       final cartRepo = FakeCartRepository(localStore: LocalCartStore(prefs));
       await cartRepo.addItem(defaultVariantId, 2);
+      final ordersRepo = FakeOrdersRepository();
 
       final container = ProviderContainer(
-        overrides: [cartRepositoryProvider.overrideWithValue(cartRepo)],
+        overrides: [
+          cartRepositoryProvider.overrideWithValue(cartRepo),
+          fakeOrdersRepositoryProvider.overrideWithValue(ordersRepo),
+          checkoutRepositoryProvider.overrideWithValue(
+            FakeCheckoutRepository(
+              ordersRepository: ordersRepo,
+              cartRepository: cartRepo,
+            ),
+          ),
+        ],
       );
       addTearDown(container.dispose);
       return (container, cartRepo, defaultVariantId);
@@ -96,13 +108,11 @@ void main() {
       expect(order.items.first.quantity, cartBeforeOrder.items.first.quantity);
       expect(order.totals.totalUsd, cartBeforeOrder.totals.total + 3.0);
 
-      // تفريغ السلة يتم عبر CartController.clear() وليس داخل FakeCheckoutRepository
       expect((await cartRepo.getCart()).isEmpty, isFalse);
 
       final fetched = await ordersRepo.getOrderById(order.id);
       expect(fetched.number, order.number);
 
-      // محاكاة تفريغ السلة بعد الطلب الأول ثم إضافة منتج لطلب ثانٍ
       await cartRepo.clear();
       await cartRepo.addItem(variantId, 1);
 
