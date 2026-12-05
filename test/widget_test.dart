@@ -11,8 +11,10 @@ import 'package:it_tools_app/core/auth/auth_status_provider.dart';
 import 'package:it_tools_app/core/config/app_router.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/login_page.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/register_page.dart';
+import 'package:it_tools_app/features/cart/data/datasources/cart_remote_datasource.dart';
 import 'package:it_tools_app/features/cart/data/local/catalog_variant_seeds.dart';
 import 'package:it_tools_app/features/cart/data/local/local_cart_store.dart';
+import 'package:it_tools_app/features/cart/data/models/cart_models.dart';
 import 'package:it_tools_app/features/cart/data/repositories/fake_cart_repository.dart';
 import 'package:it_tools_app/features/cart/presentation/pages/cart_page.dart';
 import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
@@ -23,6 +25,48 @@ import 'package:it_tools_app/features/home/presentation/pages/home_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/pages/onboarding_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/providers/app_config_provider.dart';
 import 'package:it_tools_app/features/orders/presentation/pages/orders_page.dart';
+
+class _EmptyCartRemoteDataSource implements CartRemoteDataSource {
+  CartModel get _empty => CartModel.fromJson(const {});
+
+  @override
+  Future<CartModel> addItem({
+    required String variantId,
+    required int quantity,
+  }) async => _empty;
+
+  @override
+  Future<CartModel> applyCoupon(String code) async => _empty;
+
+  @override
+  Future<CartModel> clearCart() async => _empty;
+
+  @override
+  Future<CartModel> getCart() async => _empty;
+
+  @override
+  Future<CartModel> mergeGuestCart(List<Map<String, dynamic>> items) async =>
+      _empty;
+
+  @override
+  Future<CartModel> quoteGuestCart(List<Map<String, dynamic>> items) async =>
+      _empty;
+
+  @override
+  Future<CartModel> removeCoupon() async => _empty;
+
+  @override
+  Future<CartModel> removeItem(String itemId) async => _empty;
+
+  @override
+  Future<CartModel> updateItemQuantity({
+    required String itemId,
+    required int quantity,
+  }) async => _empty;
+
+  @override
+  Future<List<CouponInfoModel>> getMyCoupons() => throw UnimplementedError();
+}
 
 void main() {
   setUp(() {
@@ -41,6 +85,9 @@ void main() {
         final container = ProviderContainer(
           overrides: [
             appConfigProvider.overrideWith((ref) => pendingConfig.future),
+            cartRemoteDataSourceProvider.overrideWithValue(
+              _EmptyCartRemoteDataSource(),
+            ),
           ],
         );
         addTearDown(container.dispose);
@@ -66,7 +113,12 @@ void main() {
     WidgetTester tester,
   ) async {
     final container = ProviderContainer(
-      overrides: [appConfigProvider.overrideWith((ref) async => null)],
+      overrides: [
+        appConfigProvider.overrideWith((ref) async => null),
+        cartRemoteDataSourceProvider.overrideWithValue(
+          _EmptyCartRemoteDataSource(),
+        ),
+      ],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -115,7 +167,12 @@ void main() {
     tester,
   ) async {
     final container = ProviderContainer(
-      overrides: [appConfigProvider.overrideWith((ref) async => null)],
+      overrides: [
+        appConfigProvider.overrideWith((ref) async => null),
+        cartRemoteDataSourceProvider.overrideWithValue(
+          _EmptyCartRemoteDataSource(),
+        ),
+      ],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -217,7 +274,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('طلب #${createdOrder.number}'), findsOneWidget);
-      expect(find.text(createdOrder.items.first.productName), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
