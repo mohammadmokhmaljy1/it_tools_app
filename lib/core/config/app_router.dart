@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:it_tools_app/core/widgets/custom_bottom_nav_bar.dart';
+import 'package:it_tools_app/core/widgets/app_bottom_nav_bar.dart';
 import 'package:it_tools_app/core/widgets/no_internet_view.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/login_page.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/register_page.dart';
@@ -169,48 +169,79 @@ class AppRouter {
           );
         },
       ),
-      GoRoute(
-        path: '/home',
-        name: 'home',
-        builder: (context, state) => const HomeScreen(),
-      ),
-      GoRoute(
-        path: '/categories',
-        name: 'categories',
-        builder: (context, state) => const CategoriesPage(),
-      ),
-      GoRoute(
-        path: cart,
-        name: 'cart',
-        builder: (context, state) => const CartPage(),
-      ),
-      GoRoute(
-        path: favorites,
-        name: 'favorites',
-        builder: (context, state) => const FavoritesPage(),
-      ),
-      GoRoute(
-        path: profile,
-        name: 'profile',
-        builder: (context, state) => Scaffold(
-          body: Center(
-            child: TextButton(
-              onPressed: () => context.push(orders),
-              child: const Text('طلباتي'),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return Scaffold(
+            body: navigationShell,
+            bottomNavigationBar: AppBottomNavBar(
+              currentIndex: navigationShell.currentIndex,
+              onTap: (index) => navigationShell.goBranch(
+                index,
+                initialLocation: index == navigationShell.currentIndex,
+              ),
             ),
+          );
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: home,
+                name: 'home',
+                builder: (context, state) =>
+                    const HomeScreen(showBottomNav: false),
+              ),
+            ],
           ),
-          bottomNavigationBar: CustomBottomNavBar(
-            currentIndex: 4,
-            onTap: (index) {
-              if (index == 0) context.go(AppRouter.home);
-              if (index == 1) context.go(AppRouter.categories);
-              if (index == 2) context.go(AppRouter.cart);
-              if (index == 3) context.go(AppRouter.favorites);
-              if (index == 4) context.go(AppRouter.profile);
-            },
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: categories,
+                name: 'categories',
+                builder: (context, state) =>
+                    const CategoriesPage(showBottomNav: false),
+              ),
+            ],
           ),
-        ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: cart,
+                name: 'cart',
+                builder: (context, state) =>
+                    const CartPage(showBottomNav: false),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: favorites,
+                name: 'favorites',
+                builder: (context, state) =>
+                    const FavoritesPage(showBottomNav: false),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: profile,
+                name: 'profile',
+                builder: (context, state) => Scaffold(
+                  body: Center(
+                    child: TextButton(
+                      onPressed: () => context.push(orders),
+                      child: const Text('طلباتي'),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
+
       GoRoute(
         path: productList,
         name: 'product-list',

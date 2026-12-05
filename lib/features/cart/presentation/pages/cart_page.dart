@@ -18,7 +18,8 @@ import 'package:it_tools_app/features/cart/presentation/widgets/empty_cart/empty
 import 'package:it_tools_app/features/cart/presentation/widgets/guest_gate/guest_checkout_gate_sheet.dart';
 
 class CartPage extends ConsumerStatefulWidget {
-  const CartPage({super.key});
+  final bool showBottomNav;
+  const CartPage({super.key, this.showBottomNav = true});
 
   @override
   ConsumerState<CartPage> createState() => _CartPageState();
@@ -208,16 +209,18 @@ class _CartPageState extends ConsumerState<CartPage> {
               ],
             ),
           ),
-          bottomNavigationBar: CustomBottomNavBar(
-            currentIndex: 2,
-            onTap: (index) {
-              if (index == 0) context.go(AppRouter.home);
-              if (index == 1) context.go(AppRouter.categories);
-              if (index == 2) context.go(AppRouter.cart);
-              if (index == 3) context.go(AppRouter.favorites);
-              if (index == 4) context.go(AppRouter.profile);
-            },
-          ),
+          bottomNavigationBar: widget.showBottomNav
+              ? CustomBottomNavBar(
+                  currentIndex: 2,
+                  onTap: (index) {
+                    if (index == 0) context.go(AppRouter.home);
+                    if (index == 1) context.go(AppRouter.categories);
+                    if (index == 2) context.go(AppRouter.cart);
+                    if (index == 3) context.go(AppRouter.favorites);
+                    if (index == 4) context.go(AppRouter.profile);
+                  },
+                )
+              : null,
         );
       },
     );

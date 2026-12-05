@@ -11,7 +11,8 @@ import 'package:it_tools_app/features/favorites/presentation/providers/favorites
 import 'package:it_tools_app/features/favorites/presentation/widgets/favorites/empty_favorites_view.dart';
 
 class FavoritesPage extends ConsumerWidget {
-  const FavoritesPage({super.key});
+  final bool showBottomNav;
+  const FavoritesPage({super.key, this.showBottomNav = true});
 
   String _formatUsd(num value) {
     return value % 1 == 0
@@ -133,16 +134,18 @@ class FavoritesPage extends ConsumerWidget {
               ],
             ),
           ),
-          bottomNavigationBar: CustomBottomNavBar(
-            currentIndex: 3,
-            onTap: (index) {
-              if (index == 0) context.go(AppRouter.home);
-              if (index == 1) context.go(AppRouter.categories);
-              if (index == 2) context.go(AppRouter.cart);
-              if (index == 3) context.go(AppRouter.favorites);
-              if (index == 4) context.go(AppRouter.profile);
-            },
-          ),
+          bottomNavigationBar: showBottomNav
+              ? CustomBottomNavBar(
+                  currentIndex: 3,
+                  onTap: (index) {
+                    if (index == 0) context.go(AppRouter.home);
+                    if (index == 1) context.go(AppRouter.categories);
+                    if (index == 2) context.go(AppRouter.cart);
+                    if (index == 3) context.go(AppRouter.favorites);
+                    if (index == 4) context.go(AppRouter.profile);
+                  },
+                )
+              : null,
         );
       },
     );
