@@ -44,11 +44,9 @@ dependencies:
   google_fonts: ^9.0.0
   flutter_localizations:
     sdk: flutter
-<<<<<<< HEAD
   uuid: ^4.6.0
-=======
   iconsax: ^0.0.8
->>>>>>> 76b3c44 (feat(ui): add AppTextField and AppSearchBar)
+  skeletonizer: ^3.0.0
 
 dev_dependencies:
   flutter_test:
