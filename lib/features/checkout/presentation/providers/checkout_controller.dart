@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
+import 'package:it_tools_app/features/checkout/data/datasources/checkout_remote_datasource.dart';
+import 'package:it_tools_app/features/checkout/data/repositories/api_checkout_repository.dart';
 import 'package:it_tools_app/features/checkout/data/repositories/fake_checkout_repository.dart';
 import 'package:it_tools_app/features/checkout/domain/entities/checkout_entities.dart';
 import 'package:it_tools_app/features/checkout/domain/repositories/checkout_repository.dart';
@@ -10,7 +13,8 @@ import 'package:it_tools_app/features/orders/domain/entities/order_entities.dart
 class CheckoutController extends ChangeNotifier {
   final CheckoutRepository _repository;
 
-  CheckoutController(this._repository) {
+  CheckoutController(this._repository, {String? initialCouponCode})
+    : _couponCode = initialCouponCode {
     initialize();
   }
 
@@ -22,7 +26,9 @@ class CheckoutController extends ChangeNotifier {
     FakeCheckoutRepository.defaultAddresses,
   );
   Address? _selectedAddress = FakeCheckoutRepository.defaultAddresses.first;
-  String? _couponCode;
+  final String? _couponCode;
+  bool _forcedPickupOnly = false;
+  bool _shouldReturnToCart = false;
   bool _isLoading = false;
   bool _isPlacing = false;
   String? _errorMessage;
@@ -37,11 +43,14 @@ class CheckoutController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isPlacing => _isPlacing;
   String? get errorMessage => _errorMessage;
+  bool get shouldReturnToCart => _shouldReturnToCart;
 
-  bool get isPickupOnly => _options?.pickupOnly ?? false;
+  bool get isPickupOnly => _forcedPickupOnly || (_options?.pickupOnly ?? false);
   String get pickupStore => _options?.pickupStore ?? 'الجميلية، حلب';
   List<Governorate> get governorates =>
-      _options?.governorates ?? FakeCheckoutRepository.syrianGovernorates;
+      (_options?.governorates.isNotEmpty ?? false)
+      ? _options!.governorates
+      : FakeCheckoutRepository.syrianGovernorates;
 
   Governorate get activeGovernorate {
     final govId = _selectedAddress?.governorateId ?? 'aleppo';
@@ -51,9 +60,18 @@ class CheckoutController extends ChangeNotifier {
     );
   }
 
+  void onCartChanged() {
+    final repo = _repository;
+    if (repo is ApiCheckoutRepository) {
+      repo.regenerateIdempotencyKey();
+    }
+    _refreshPreview().then((_) => notifyListeners());
+  }
+
   Future<void> initialize() async {
     _isLoading = true;
     _errorMessage = null;
+    _shouldReturnToCart = false;
     notifyListeners();
 
     try {
@@ -62,6 +80,8 @@ class CheckoutController extends ChangeNotifier {
         _deliveryMethod = DeliveryMethod.pickup;
       }
       await _refreshPreview();
+    } on CheckoutApiException catch (e) {
+      _handleCheckoutException(e);
     } catch (_) {
       _errorMessage = 'تعذّر تحميل بيانات إتمام الطلب';
     } finally {
@@ -74,7 +94,12 @@ class CheckoutController extends ChangeNotifier {
     if (isPickupOnly && method == DeliveryMethod.shipping) return;
     if (_deliveryMethod == method) return;
     _deliveryMethod = method;
-    await _refreshPreview();
+    _errorMessage = null;
+    try {
+      await _refreshPreview();
+    } on CheckoutApiException catch (e) {
+      _handleCheckoutException(e);
+    }
     notifyListeners();
   }
 
@@ -86,7 +111,12 @@ class CheckoutController extends ChangeNotifier {
 
   Future<void> selectAddress(Address address) async {
     _selectedAddress = address;
-    await _refreshPreview();
+    _errorMessage = null;
+    try {
+      await _refreshPreview();
+    } on CheckoutApiException catch (e) {
+      _handleCheckoutException(e);
+    }
     notifyListeners();
   }
 
@@ -105,14 +135,24 @@ class CheckoutController extends ChangeNotifier {
       phone: current?.phone ?? '',
       isDefault: current?.isDefault ?? true,
     );
-    await _refreshPreview();
+    _errorMessage = null;
+    try {
+      await _refreshPreview();
+    } on CheckoutApiException catch (e) {
+      _handleCheckoutException(e);
+    }
     notifyListeners();
   }
 
   Future<void> addNewAddress(Address address) async {
     _savedAddresses = [..._savedAddresses, address];
     _selectedAddress = address;
-    await _refreshPreview();
+    _errorMessage = null;
+    try {
+      await _refreshPreview();
+    } on CheckoutApiException catch (e) {
+      _handleCheckoutException(e);
+    }
     notifyListeners();
   }
 
@@ -136,6 +176,7 @@ class CheckoutController extends ChangeNotifier {
     if (_isPlacing) return null;
     _isPlacing = true;
     _errorMessage = null;
+    _shouldReturnToCart = false;
     notifyListeners();
 
     try {
@@ -154,6 +195,9 @@ class CheckoutController extends ChangeNotifier {
         ),
       );
       return order;
+    } on CheckoutApiException catch (e) {
+      _handleCheckoutException(e);
+      return null;
     } catch (_) {
       _errorMessage = 'تعذّر تأكيد الطلب، يرجى المحاولة مرة أخرى';
       return null;
@@ -162,13 +206,43 @@ class CheckoutController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  void _handleCheckoutException(CheckoutApiException error) {
+    switch (error.code) {
+      case 'PICKUP_ONLY':
+        _forcedPickupOnly = true;
+        _deliveryMethod = DeliveryMethod.pickup;
+        _errorMessage = 'الشحن غير متاح حالياً، يتوفر الاستلام من المتجر فقط';
+        _refreshPreview().then((_) => notifyListeners());
+        break;
+      case 'OPEN_ORDERS_LIMIT':
+        _errorMessage = 'عندك 3 طلبات مفتوحة، استلم أو ألغِ واحد منها أولاً';
+        break;
+      case 'INSUFFICIENT_STOCK':
+        _shouldReturnToCart = true;
+        _errorMessage =
+            'نعتذر، تغيّرت الكمية المتوفرة لأحد المنتجات — يرجى مراجعة السلة';
+        break;
+      case 'CART_CHANGED':
+        _shouldReturnToCart = true;
+        _errorMessage =
+            'تغيّرت أسعار أو عروض بعض المنتجات في السلة — يرجى المراجعة';
+        break;
+      default:
+        _errorMessage = error.message;
+    }
+  }
 }
 
 final checkoutControllerProvider = Provider.autoDispose<CheckoutController>((
   ref,
 ) {
   final repo = ref.watch(checkoutRepositoryProvider);
-  final controller = CheckoutController(repo);
+  final cartCtrl = ref.watch(cartControllerProvider);
+  final controller = CheckoutController(
+    repo,
+    initialCouponCode: cartCtrl.cart.coupon?.code,
+  );
   ref.onDispose(controller.dispose);
   return controller;
 });

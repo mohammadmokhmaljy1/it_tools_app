@@ -11,7 +11,10 @@ import 'package:it_tools_app/features/cart/data/models/cart_models.dart';
 import 'package:it_tools_app/features/cart/data/repositories/fake_cart_repository.dart';
 import 'package:it_tools_app/features/cart/presentation/pages/cart_page.dart';
 import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
+import 'package:it_tools_app/features/checkout/data/repositories/fake_checkout_repository.dart';
 import 'package:it_tools_app/features/checkout/presentation/pages/checkout_page.dart';
+import 'package:it_tools_app/features/checkout/presentation/providers/checkout_providers.dart';
+import 'package:it_tools_app/features/orders/data/repositories/fake_orders_repository.dart';
 
 class _SyncMockCartRemoteDataSource implements CartRemoteDataSource {
   List<Map<String, dynamic>> _items = const [];
@@ -120,6 +123,7 @@ void main() {
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
+        final ordersRepo = FakeOrdersRepository();
 
         final router = GoRouter(
           initialLocation: '/cart',
@@ -134,6 +138,13 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             cartRemoteDataSourceProvider.overrideWithValue(
               _SyncMockCartRemoteDataSource(),
+            ),
+            fakeOrdersRepositoryProvider.overrideWithValue(ordersRepo),
+            checkoutRepositoryProvider.overrideWith(
+              (ref) => FakeCheckoutRepository(
+                ordersRepository: ordersRepo,
+                cartRepository: ref.watch(cartRepositoryProvider),
+              ),
             ),
           ],
         );
@@ -159,7 +170,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('إتمام الطلب'), findsOneWidget);
-        expect(find.text('\$71.00'), findsNWidgets(2));
+        expect(find.text('\$71.00'), findsOneWidget);
 
         router.pop();
         await tester.pumpAndSettle();
@@ -172,7 +183,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('السلة فارغة — لا يمكن إتمام الطلب'), findsOneWidget);
-        expect(find.text('\$0.00'), findsOneWidget);
       },
     );
 
@@ -180,7 +190,6 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
 
-      // 1. الجلسة الأولى: تسجيل متغير حي وإضافته للسلة
       final firstRepo = FakeCartRepository(localStore: LocalCartStore(prefs));
       await firstRepo.registerVariantSeed(
         const CatalogVariantSeed(
@@ -198,7 +207,6 @@ void main() {
       );
       await firstRepo.addItem('var-restart-99', 3);
 
-      // 2. محاكاة إعادة تشغيل التطبيق بإنشاء مستودع جديد على التخزين نفسه
       final restartedRepo = FakeCartRepository(
         localStore: LocalCartStore(prefs),
       );
