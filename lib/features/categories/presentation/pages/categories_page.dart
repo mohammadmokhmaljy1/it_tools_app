@@ -11,7 +11,8 @@ import 'package:it_tools_app/features/categories/presentation/widgets/category/c
 import 'package:it_tools_app/features/categories/presentation/widgets/category/category_search_bar.dart';
 
 class CategoriesPage extends ConsumerStatefulWidget {
-  const CategoriesPage({super.key});
+  final bool showBottomNav;
+  const CategoriesPage({super.key, this.showBottomNav = true});
 
   @override
   ConsumerState<CategoriesPage> createState() => _CategoriesPageState();
@@ -129,22 +130,24 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
           ),
         ),
       ),
-      bottomNavigationBar: CustomBottomNavBar(
-        currentIndex: 1,
-        onTap: (index) {
-          if (index == 0) {
-            context.go(AppRouter.home);
-          } else if (index == 1) {
-            context.go(AppRouter.categories);
-          } else if (index == 2) {
-            context.go(AppRouter.cart);
-          } else if (index == 3) {
-            context.go(AppRouter.favorites);
-          } else if (index == 4) {
-            context.go(AppRouter.profile);
-          }
-        },
-      ),
+      bottomNavigationBar: widget.showBottomNav
+          ? CustomBottomNavBar(
+              currentIndex: 1,
+              onTap: (index) {
+                if (index == 0) {
+                  context.go(AppRouter.home);
+                } else if (index == 1) {
+                  context.go(AppRouter.categories);
+                } else if (index == 2) {
+                  context.go(AppRouter.cart);
+                } else if (index == 3) {
+                  context.go(AppRouter.favorites);
+                } else if (index == 4) {
+                  context.go(AppRouter.profile);
+                }
+              },
+            )
+          : null,
     );
   }
 }

@@ -17,7 +17,8 @@ import 'package:it_tools_app/features/home/presentation/widgets/products/home_pr
 import 'package:it_tools_app/features/home/presentation/widgets/products/section_header_with_timer.dart';
 
 class HomeScreen extends ConsumerWidget {
-  const HomeScreen({super.key});
+  final bool showBottomNav;
+  const HomeScreen({super.key, this.showBottomNav = true});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -133,20 +134,22 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
       ),
-      bottomNavigationBar: CustomBottomNavBar(
-        currentIndex: 0,
-        onTap: (index) {
-          if (index == 1) {
-            context.go(AppRouter.categories);
-          } else if (index == 2) {
-            context.go(AppRouter.cart);
-          } else if (index == 3) {
-            context.go(AppRouter.favorites);
-          } else if (index == 4) {
-            context.go(AppRouter.profile);
-          }
-        },
-      ),
+      bottomNavigationBar: showBottomNav
+          ? CustomBottomNavBar(
+              currentIndex: 0,
+              onTap: (index) {
+                if (index == 1) {
+                  context.go(AppRouter.categories);
+                } else if (index == 2) {
+                  context.go(AppRouter.cart);
+                } else if (index == 3) {
+                  context.go(AppRouter.favorites);
+                } else if (index == 4) {
+                  context.go(AppRouter.profile);
+                }
+              },
+            )
+          : null,
     );
   }
 }

@@ -45,6 +45,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   uuid: ^4.6.0
+  iconsax: ^0.0.8
+  skeletonizer: ^3.0.0
 
 dev_dependencies:
   flutter_test:
