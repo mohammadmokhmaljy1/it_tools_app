@@ -5,6 +5,7 @@ import 'package:it_tools_app/core/widgets/custom_bottom_nav_bar.dart';
 import 'package:it_tools_app/core/widgets/no_internet_view.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/login_page.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/register_page.dart';
+import 'package:it_tools_app/features/auth/presentation/providers/auth_controller.dart';
 import 'package:it_tools_app/features/cart/presentation/pages/cart_page.dart';
 import 'package:it_tools_app/features/catalog/presentation/pages/product_details_page.dart';
 import 'package:it_tools_app/features/categories/presentation/pages/categories_page.dart';
@@ -39,6 +40,9 @@ class AppRouter {
   static const String cart = '/cart';
   static const String favorites = '/favorites';
   static const String profile = '/profile';
+  static const String editProfile = '/edit-profile';
+  static const String addresses = '/addresses';
+  static const String notifications = '/notifications';
   static const String search = '/search';
   static const String orders = '/orders';
   static const String ratings = '/ratings';
@@ -52,15 +56,22 @@ class AppRouter {
   static bool _isOrderPath(String path) =>
       path == orders || path.startsWith('$orders/');
 
-  static bool _canResume(String path) =>
-      path == checkout || _isOrderPath(path) || path.startsWith('$ratings/');
+  static bool _isProtectedPath(String path) =>
+      path == favorites ||
+      path == checkout ||
+      _isOrderPath(path) ||
+      path == editProfile ||
+      path == addresses ||
+      path == notifications ||
+      path.startsWith('$ratings/') ||
+      path == orderSuccess;
 
   static String? _resolveResumeLocation(String? from) {
     final destination = from == null ? null : Uri.tryParse(from);
     if (destination != null &&
         !destination.hasScheme &&
         !destination.hasAuthority &&
-        _canResume(destination.path)) {
+        _isProtectedPath(destination.path)) {
       return destination.toString();
     }
     return null;
@@ -78,332 +89,283 @@ class AppRouter {
     };
   }
 
-  static GoRouter create(AuthStatusNotifier auth) => GoRouter(
-    refreshListenable: auth,
-    redirect: (_, state) async {
-      final path = state.uri.path;
-      final protected =
-          (_canResume(path) && path != checkout) || path == orderSuccess;
-      if (!protected && path != login && path != guestCheckoutGate) {
+  static GoRouter create(Ref ref) {
+    final listenable = ref.watch(authRouterListenableProvider);
+    final authStatus = ref.read(authStatusProvider);
+
+    return GoRouter(
+      refreshListenable: listenable,
+      redirect: (_, state) async {
+        final path = state.uri.path;
+        final protected = _isProtectedPath(path);
+
+        if (!protected &&
+            path != login &&
+            path != register &&
+            path != guestCheckoutGate) {
+          return null;
+        }
+
+        await authStatus.initialized;
+        final isAuthenticated =
+            ref.read(authControllerProvider).isAuthenticated ||
+            authStatus.isAuthenticated;
+
+        if (protected && !isAuthenticated) {
+          return Uri(
+            path: login,
+            queryParameters: {'from': state.uri.toString()},
+          ).toString();
+        }
+
+        if (path == guestCheckoutGate && isAuthenticated) {
+          return _resolveResumeLocation(state.uri.queryParameters['from']) ??
+              checkout;
+        }
+
+        if ((path == login || path == register) && isAuthenticated) {
+          return _resolveResumeLocation(state.uri.queryParameters['from']) ??
+              home;
+        }
+
         return null;
-      }
-
-      await auth.initialized;
-      if (protected && auth.isGuest) {
-        return Uri(
+      },
+      initialLocation: splash,
+      routes: [
+        GoRoute(
+          path: splash,
+          builder: (context, state) => const SplashScreen(),
+        ),
+        GoRoute(
+          path: onboarding,
+          builder: (context, state) => const OnboardingScreen(),
+        ),
+        GoRoute(
           path: login,
-          queryParameters: {'from': state.uri.toString()},
-        ).toString();
-      }
-      if (path == guestCheckoutGate && auth.isAuthenticated) {
-        return _resolveResumeLocation(state.uri.queryParameters['from']) ??
-            checkout;
-      }
-      if (path == login && auth.isAuthenticated) {
-        return _resolveResumeLocation(state.uri.queryParameters['from']) ??
-            home;
-      }
-      return null;
-    },
-
-    initialLocation: splash,
-    routes: [
-      GoRoute(path: splash, builder: (context, state) => const SplashScreen()),
-      GoRoute(
-        path: onboarding,
-        builder: (context, state) => const OnboardingScreen(),
-      ),
-      GoRoute(
-        path: login,
-        builder: (context, state) {
-          final route = ModalRoute.of(context);
-          final resumeLocation = _resolveResumeLocation(
-            state.uri.queryParameters['from'],
-          );
-          if (resumeLocation == null) {
-            return const LoginPage();
-          }
-          return ListenableBuilder(
-            listenable: auth,
-            child: const LoginPage(),
-            builder: (context, child) {
-              if (auth.isAuthenticated) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (context.mounted && route?.isCurrent == true) {
-                    context.pushReplacement(resumeLocation);
-                  }
-                });
-              }
-              return child!;
-            },
-          );
-        },
-      ),
-      GoRoute(
-        path: register,
-        builder: (context, state) {
-          final route = ModalRoute.of(context);
-          final resumeLocation = _resolveResumeLocation(
-            state.uri.queryParameters['from'],
-          );
-          if (resumeLocation == null) {
-            return const RegisterPage();
-          }
-          return ListenableBuilder(
-            listenable: auth,
-            child: const RegisterPage(),
-            builder: (context, child) {
-              if (auth.isAuthenticated) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (context.mounted && route?.isCurrent == true) {
-                    context.pushReplacement(resumeLocation);
-                  }
-                });
-              }
-              return child!;
-            },
-          );
-        },
-      ),
-      GoRoute(
-        path: '/home',
-        name: 'home',
-        builder: (context, state) => const HomeScreen(),
-      ),
-      GoRoute(
-        path: '/categories',
-        name: 'categories',
-        builder: (context, state) => const CategoriesPage(),
-      ),
-      GoRoute(
-        path: cart,
-        name: 'cart',
-        builder: (context, state) => const CartPage(),
-      ),
-      GoRoute(
-        path: favorites,
-        name: 'favorites',
-        builder: (context, state) => const FavoritesPage(),
-      ),
-      GoRoute(
-        path: profile,
-        name: 'profile',
-        builder: (context, state) => Scaffold(
-          body: Center(
-            child: TextButton(
-              onPressed: () => context.push(orders),
-              child: const Text('طلباتي'),
+          builder: (context, state) => const LoginPage(),
+        ),
+        GoRoute(
+          path: register,
+          builder: (context, state) => const RegisterPage(),
+        ),
+        GoRoute(
+          path: '/home',
+          name: 'home',
+          builder: (context, state) => const HomeScreen(),
+        ),
+        GoRoute(
+          path: '/categories',
+          name: 'categories',
+          builder: (context, state) => const CategoriesPage(),
+        ),
+        GoRoute(
+          path: cart,
+          name: 'cart',
+          builder: (context, state) => const CartPage(),
+        ),
+        GoRoute(
+          path: favorites,
+          name: 'favorites',
+          builder: (context, state) => const FavoritesPage(),
+        ),
+        GoRoute(
+          path: profile,
+          name: 'profile',
+          builder: (context, state) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => context.push(orders),
+                child: const Text('طلباتي'),
+              ),
+            ),
+            bottomNavigationBar: CustomBottomNavBar(
+              currentIndex: 4,
+              onTap: (index) {
+                if (index == 0) context.go(AppRouter.home);
+                if (index == 1) context.go(AppRouter.categories);
+                if (index == 2) context.go(AppRouter.cart);
+                if (index == 3) context.go(AppRouter.favorites);
+                if (index == 4) context.go(AppRouter.profile);
+              },
             ),
           ),
-          bottomNavigationBar: CustomBottomNavBar(
-            currentIndex: 4,
-            onTap: (index) {
-              if (index == 0) context.go(AppRouter.home);
-              if (index == 1) context.go(AppRouter.categories);
-              if (index == 2) context.go(AppRouter.cart);
-              if (index == 3) context.go(AppRouter.favorites);
-              if (index == 4) context.go(AppRouter.profile);
-            },
-          ),
         ),
-      ),
-      GoRoute(
-        path: productList,
-        name: 'product-list',
-        builder: (context, state) {
-          final categoryName = state.extra as String? ?? 'ماوس';
-          return ProductListPage(categoryName: categoryName);
-        },
-      ),
-      GoRoute(
-        path: search,
-        name: 'search',
-        builder: (context, state) => const SearchPage(),
-      ),
-      GoRoute(
-        path: orders,
-        builder: (context, state) => ListenableBuilder(
-          listenable: auth,
-          builder: (context, _) =>
-              auth.isAuthenticated ? const OrdersPage() : const LoginPage(),
-        ),
-        routes: [
-          GoRoute(
-            path: ':id',
-            builder: (context, state) {
-              final orderId = state.pathParameters['id'] ?? '';
-              return ListenableBuilder(
-                listenable: auth,
-                builder: (context, _) {
-                  if (!auth.isAuthenticated) return const LoginPage();
-                  return Consumer(
-                    builder: (context, ref, _) {
-                      final ordersRepo = ref.watch(ordersRepositoryProvider);
-                      return FutureBuilder<Order>(
-                        future: ordersRepo.getOrderById(orderId),
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Scaffold(
-                              body: Center(child: CircularProgressIndicator()),
-                            );
-                          }
-                          final domainOrder = snapshot.data;
-                          if (domainOrder != null) {
-                            return OrderDetailsPage(
-                              order: _toOrderPreview(domainOrder),
-                              domainOrder: domainOrder,
-                              onRate: () =>
-                                  context.push('$ratings/${domainOrder.id}'),
-                            );
-                          }
-                          final fallback = OrderPreview.fromId(orderId);
-                          if (fallback == null) {
-                            return const Scaffold(
-                              body: Center(child: Text('الطلب غير موجود')),
-                            );
-                          }
-                          return OrderDetailsPage(
-                            order: fallback,
-                            onRate: () =>
-                                context.push('$ratings/${fallback.id}'),
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
-              );
-            },
-          ),
-        ],
-      ),
-      GoRoute(
-        path: '$ratings/:orderId',
-        builder: (context, state) {
-          final orderId = state.pathParameters['orderId'] ?? '';
-          return ListenableBuilder(
-            listenable: auth,
-            builder: (context, _) {
-              if (!auth.isAuthenticated) return const LoginPage();
-              return Consumer(
-                builder: (context, ref, _) {
-                  final ordersRepo = ref.watch(ordersRepositoryProvider);
-                  return FutureBuilder(
-                    future: ordersRepo.getOrderById(orderId),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Scaffold(
-                          body: Center(child: CircularProgressIndicator()),
-                        );
-                      }
-                      final domainOrder = snapshot.data;
-                      final fallback = OrderPreview.fromId(orderId);
-                      final isCompleted =
-                          domainOrder?.status == OrderStatus.completed ||
-                          fallback == OrderPreview.completed;
-                      if (!isCompleted) {
-                        return const Scaffold(
-                          body: Center(
-                            child: Text('التقييم متاح للطلبات المكتملة فقط'),
-                          ),
-                        );
-                      }
-                      final items = domainOrder?.items ?? const [];
-                      return RateProductsPage(
-                        key: ValueKey(orderId),
-                        products: items.isNotEmpty
-                            ? [
-                                for (final item in items)
-                                  ProductRatingItem(
-                                    name: item.productName,
-                                    assetPath: item.imageUrl,
-                                  ),
-                              ]
-                            : [
-                                for (final product in orderPreviewProducts)
-                                  ProductRatingItem(
-                                    name: product.name,
-                                    assetPath: product.assetPath,
-                                  ),
-                              ],
-                      );
-                    },
-                  );
-                },
-              );
-            },
-          );
-        },
-      ),
-      GoRoute(
-        path: checkout,
-        name: 'checkout',
-        builder: (context, state) => ListenableBuilder(
-          listenable: auth,
-          builder: (context, _) => auth.isAuthenticated
-              ? const CheckoutPage()
-              : const GuestCheckoutGatePage(destinationPath: checkout),
-        ),
-      ),
-      GoRoute(
-        path: guestCheckoutGate,
-        name: 'guest-checkout-gate',
-        builder: (context, state) {
-          final from =
-              _resolveResumeLocation(state.uri.queryParameters['from']) ??
-              checkout;
-          return GuestCheckoutGatePage(destinationPath: from);
-        },
-      ),
-      GoRoute(
-        path: orderSuccess,
-        name: 'order-success',
-        builder: (context, state) {
-          final data = state.extra as Map<String, dynamic>?;
-          return OrderSuccessPage(
-            orderNumber: (data?['orderNumber'] as String?) ?? 'IT-2026-1048',
-            isPickup: (data?['isPickup'] as bool?) ?? false,
-            deliveryLabel:
-                (data?['deliveryLabel'] as String?) ?? 'توصيل إلى حلب',
-            totalAmount: (data?['totalAmount'] as double?) ?? 86.47,
-          );
-        },
-      ),
-      GoRoute(
-        path: noInternet,
-        name: 'no-internet',
-        builder: (context, state) => NoInternetView(
-          onRetry: () {
-            if (context.canPop()) context.pop();
+        GoRoute(
+          path: productList,
+          name: 'product-list',
+          builder: (context, state) {
+            final categoryName = state.extra as String? ?? 'ماوس';
+            return ProductListPage(categoryName: categoryName);
           },
         ),
-      ),
-      GoRoute(
-        path: productDetails,
-        name: 'product-details',
-        builder: (context, state) {
-          final product = state.extra as Map<String, dynamic>?;
-          return ProductDetailsPage(product: product);
-        },
-      ),
-      GoRoute(
-        path: offerDetails,
-        name: 'offer-details',
-        builder: (context, state) {
-          final data = state.extra as Map<String, dynamic>? ?? const {};
-          return OfferDetailsPage(
-            offerId: (data['id'] as String?) ?? '',
-            fallbackTitle: data['title'] as String?,
-          );
-        },
-      ),
-    ],
-  );
+        GoRoute(
+          path: search,
+          name: 'search',
+          builder: (context, state) => const SearchPage(),
+        ),
+        GoRoute(
+          path: orders,
+          builder: (context, state) => const OrdersPage(),
+          routes: [
+            GoRoute(
+              path: ':id',
+              builder: (context, state) {
+                final orderId = state.pathParameters['id'] ?? '';
+                return Consumer(
+                  builder: (context, ref, _) {
+                    final ordersRepo = ref.watch(ordersRepositoryProvider);
+                    return FutureBuilder<Order>(
+                      future: ordersRepo.getOrderById(orderId),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Scaffold(
+                            body: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        final domainOrder = snapshot.data;
+                        if (domainOrder != null) {
+                          return OrderDetailsPage(
+                            order: _toOrderPreview(domainOrder),
+                            domainOrder: domainOrder,
+                            onRate: () =>
+                                context.push('$ratings/${domainOrder.id}'),
+                          );
+                        }
+                        final fallback = OrderPreview.fromId(orderId);
+                        if (fallback == null) {
+                          return const Scaffold(
+                            body: Center(child: Text('الطلب غير موجود')),
+                          );
+                        }
+                        return OrderDetailsPage(
+                          order: fallback,
+                          onRate: () =>
+                              context.push('$ratings/${fallback.id}'),
+                        );
+                      },
+                    );
+                  },
+                );
+},
+),
+],
+),
+GoRoute(
+path: '$ratings/:orderId',
+builder: (context, state) {
+final orderId = state.pathParameters['orderId'] ?? '';
+return Consumer(
+builder: (context, ref, _) {
+final ordersRepo = ref.watch(ordersRepositoryProvider);
+return FutureBuilder(
+future: ordersRepo.getOrderById(orderId),
+builder: (context, snapshot) {
+if (snapshot.connectionState == ConnectionState.waiting) {
+return const Scaffold(
+body: Center(child: CircularProgressIndicator()),
+);
 }
-
+final domainOrder = snapshot.data;
+final fallback = OrderPreview.fromId(orderId);
+final isCompleted =
+domainOrder?.status == OrderStatus.completed ||
+fallback == OrderPreview.completed;
+if (!isCompleted) {
+return const Scaffold(
+body: Center(
+child: Text('التقييم متاح للطلبات المكتملة فقط'),
+),
+);
+}
+final items = domainOrder?.items ?? const [];
+return RateProductsPage(
+key: ValueKey(orderId),
+products: items.isNotEmpty
+? [
+for (final item in items)
+ProductRatingItem(
+name: item.productName,
+assetPath: item.imageUrl,
+),
+]
+: [
+for (final product in orderPreviewProducts)
+ProductRatingItem(
+name: product.name,
+assetPath: product.assetPath,
+),
+],
+);
+},
+);
+},
+);
+},
+),
+GoRoute(
+path: checkout,
+name: 'checkout',
+builder: (context, state) => const CheckoutPage(),
+),
+GoRoute(
+path: guestCheckoutGate,
+name: 'guest-checkout-gate',
+builder: (context, state) {
+final from =
+_resolveResumeLocation(state.uri.queryParameters['from']) ??
+checkout;
+return GuestCheckoutGatePage(destinationPath: from);
+},
+),
+GoRoute(
+path: orderSuccess,
+name: 'order-success',
+builder: (context, state) {
+final data = state.extra as Map<String, dynamic>?;
+return OrderSuccessPage(
+orderNumber: (data?['orderNumber'] as String?) ?? 'IT-2026-1048',
+isPickup: (data?['isPickup'] as bool?) ?? false,
+deliveryLabel:
+(data?['deliveryLabel'] as String?) ?? 'توصيل إلى حلب',
+totalAmount: (data?['totalAmount'] as double?) ?? 86.47,
+);
+},
+),
+GoRoute(
+path: noInternet,
+name: 'no-internet',
+builder: (context, state) => NoInternetView(
+onRetry: () {
+if (context.canPop()) context.pop();
+},
+),
+),
+GoRoute(
+path: productDetails,
+name: 'product-details',
+builder: (context, state) {
+final product = state.extra as Map<String, dynamic>?;
+return ProductDetailsPage(product: product);
+},
+),
+GoRoute(
+path: offerDetails,
+name: 'offer-details',
+builder: (context, state) {
+final data = state.extra as Map<String, dynamic>? ?? const {};
+return OfferDetailsPage(
+offerId: (data['id'] as String?) ?? '',
+fallbackTitle: data['title'] as String?,
+);
+},
+),
+],
+);
+}
+}
 final storeRouterProvider = Provider((ref) {
-  final router = AppRouter.create(ref.watch(authStatusProvider));
-  ref.onDispose(router.dispose);
-  return router;
+final router = AppRouter.create(ref);
+ref.onDispose(router.dispose);
+return router;
 });
