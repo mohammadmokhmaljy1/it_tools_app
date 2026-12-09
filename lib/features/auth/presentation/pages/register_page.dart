@@ -7,7 +7,7 @@ import 'package:it_tools_app/features/auth/presentation/providers/auth_controlle
 import 'package:it_tools_app/features/auth/presentation/widgets/university_picker_sheet.dart';
 
 import 'login_page.dart';
-import 'otp_verification_page.dart';
+import 'email_otp_page.dart';
 
 class RegisterPage extends ConsumerStatefulWidget {
   const RegisterPage({super.key});
@@ -89,7 +89,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => OtpVerificationPage(email: email),
+            builder: (context) => EmailOtpPage(email: email),
           ),
         );
       case Error<AppUser>(:final failure):

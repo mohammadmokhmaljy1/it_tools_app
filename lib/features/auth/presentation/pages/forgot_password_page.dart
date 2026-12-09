@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'otp_verification_page.dart';
+import 'email_otp_page.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
@@ -25,8 +25,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) =>
-              OtpVerificationPage(email: _emailController.text.trim()),
+          builder: (context) => EmailOtpPage(
+            email: _emailController.text.trim(),
+            purpose: OtpPurpose.resetPassword,
+          ),
         ),
       );
     }
