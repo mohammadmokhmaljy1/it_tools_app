@@ -1,32 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:it_tools_app/core/utils/result.dart';
+import 'package:it_tools_app/core/utils/validators.dart';
+import 'package:it_tools_app/features/auth/domain/entities/auth_entities.dart';
+import 'package:it_tools_app/features/auth/presentation/providers/auth_controller.dart';
+import 'package:it_tools_app/features/auth/presentation/widgets/university_picker_sheet.dart';
 
 import 'login_page.dart';
 import 'otp_verification_page.dart';
 
-class RegisterPage extends StatefulWidget {
+class RegisterPage extends ConsumerStatefulWidget {
   const RegisterPage({super.key});
 
   @override
-  State<RegisterPage> createState() => _RegisterPageState();
+  ConsumerState<RegisterPage> createState() => _RegisterPageState();
 }
 
-class _RegisterPageState extends State<RegisterPage> {
+class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _agreeToTerms = true;
-  String? _selectedUniversity = 'كلية المعلوماتية - جامعة حلب';
+  bool _isSubmitting = false;
 
-  final List<String> _universities = [
-    'كلية المعلوماتية - جامعة حلب',
-    'كلية الهندسة المدنية - جامعة حلب',
-    'المعهد التقاني للحاسوب - حلب',
-    'أخرى',
-  ];
+  // القيمة الافتراضية: null («لا أنتمي لأي منها»)
+  University? _selectedUniversity;
+  String? _emailServerError;
 
   @override
   void dispose() {
@@ -34,10 +39,24 @@ class _RegisterPageState extends State<RegisterPage> {
     _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  void _register() {
+  Future<void> _openUniversityPicker() async {
+    final picked = await UniversityPickerSheet.show(
+      context,
+      currentSelection: _selectedUniversity,
+    );
+    if (!mounted) return;
+    setState(() {
+      _selectedUniversity = picked;
+    });
+  }
+
+  Future<void> _register() async {
+    setState(() => _emailServerError = null);
+
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -49,13 +68,44 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            OtpVerificationPage(email: _emailController.text.trim()),
-      ),
-    );
+    setState(() => _isSubmitting = true);
+
+    final email = _emailController.text.trim();
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .register(
+          name: _nameController.text.trim(),
+          email: email,
+          phone: _phoneController.text.trim(),
+          password: _passwordController.text,
+          universityId: _selectedUniversity?.id,
+        );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    switch (result) {
+      case Success<AppUser>():
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => OtpVerificationPage(email: email),
+          ),
+        );
+      case Error<AppUser>(:final failure):
+        final isEmailTaken =
+            failure.code == 'EMAIL_TAKEN' ||
+            failure.message.contains('EMAIL_TAKEN') ||
+            failure.message.contains('مستخدم');
+        if (isEmailTaken) {
+          setState(() {
+            _emailServerError = 'هذا البريد الإلكتروني مستخدم مسبقاً';
+          });
+        } else {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(failure.message)));
+        }
+    }
   }
 
   @override
@@ -107,12 +157,8 @@ class _RegisterPageState extends State<RegisterPage> {
                     hintText: 'نور الحسن',
                     icon: Icons.person_outline,
                   ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'الرجاء إدخال الاسم';
-                    }
-                    return null;
-                  },
+                  validator: (v) =>
+                      Validators.requiredField(v, fieldName: 'الاسم الكامل'),
                 ),
                 const SizedBox(height: 16),
 
@@ -121,36 +167,29 @@ class _RegisterPageState extends State<RegisterPage> {
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
+                  onChanged: (_) {
+                    if (_emailServerError != null) {
+                      setState(() => _emailServerError = null);
+                    }
+                  },
                   decoration: _inputDecoration(
                     hintText: 'noor@devmmnd.com',
                     icon: Icons.mail_outline,
-                  ),
-                  validator: (value) {
-                    if (value == null ||
-                        !RegExp(r'^[^@]+@[^@]+\.[^@]+$')
-                            .hasMatch(value.trim())) {
-                      return 'البريد الإلكتروني غير صالح';
-                    }
-                    return null;
-                  },
+                  ).copyWith(errorText: _emailServerError),
+                  validator: Validators.email,
                 ),
                 const SizedBox(height: 16),
 
-                _buildLabel('رقم الموبايل'),
+                _buildLabel('رقم الموبايل (اختياري)'),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                   decoration: _inputDecoration(
-                    hintText: '0944 123 456',
+                    hintText: '09xxxxxxxx',
                     icon: Icons.phone_outlined,
                   ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'الرجاء إدخال رقم الموبايل';
-                    }
-                    return null;
-                  },
+                  validator: Validators.optionalSyrianPhone,
                 ),
                 const SizedBox(height: 16),
 
@@ -159,94 +198,71 @@ class _RegisterPageState extends State<RegisterPage> {
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    hintText: '••••••••',
-                    prefixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: Colors.grey,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _obscurePassword = !_obscurePassword;
-                        });
-                      },
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Colors.grey),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
+                  decoration: _passwordDecoration(
+                    obscure: _obscurePassword,
+                    onToggle: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
                   ),
-                  validator: (value) {
-                    if (value == null || value.length < 6) {
-                      return 'كلمة المرور قصيرة جداً';
-                    }
-                    return null;
-                  },
+                  validator: Validators.password,
                 ),
                 const SizedBox(height: 16),
 
-                _buildLabel('الجامعة / المعهد (اختياري)'),
+                _buildLabel('تأكيد كلمة المرور'),
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedUniversity,
-                  decoration: InputDecoration(
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                TextFormField(
+                  controller: _confirmPasswordController,
+                  obscureText: _obscureConfirmPassword,
+                  decoration: _passwordDecoration(
+                    obscure: _obscureConfirmPassword,
+                    onToggle: () => setState(
+                      () => _obscureConfirmPassword = !_obscureConfirmPassword,
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
                   ),
-                  items: _universities.map((uni) {
-                    return DropdownMenuItem(
-                      value: uni,
-                      child: Text(uni, style: const TextStyle(fontSize: 14)),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedUniversity = value;
-                    });
-                  },
+                  validator: (v) =>
+                      Validators.confirmPassword(v, _passwordController.text),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
 
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE3F2FD),
-                    borderRadius: BorderRadius.circular(10),
+                _buildLabel('الجهة التعليمية (اختياري)'),
+                const SizedBox(height: 8),
+                InkWell(
+                  onTap: _openUniversityPicker,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(
+                        Icons.school_outlined,
+                        color: Colors.grey,
+                      ),
+                      suffixIcon: const Icon(
+                        Icons.keyboard_arrow_down,
+                        color: Colors.grey,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      filled: true,
+                      fillColor: Colors.white,
+                    ),
+                    child: Text(
+                      _selectedUniversity?.name ?? 'لا أنتمي لأي منها',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Colors.black87,
+                      ),
+                    ),
                   ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.card_giftcard,
-                        color: Color(0xFF1976D2),
-                        size: 20,
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'نستخدمها فقط لإرسال عروض وكوبونات خاصة بجامعتك.',
-                          style: TextStyle(
-                            color: Color(0xFF1565C0),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
+                ),
+                const SizedBox(height: 6),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    'بنرسلك عروض خاصة بجهتك أحياناً',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -271,9 +287,8 @@ class _RegisterPageState extends State<RegisterPage> {
                   ],
                 ),
                 const SizedBox(height: 20),
-
                 ElevatedButton(
-                  onPressed: _register,
+                  onPressed: _isSubmitting ? null : _register,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0077B6),
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -282,17 +297,25 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                     elevation: 0,
                   ),
-                  child: const Text(
-                    'إنشاء الحساب',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'إنشاء الحساب',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 16),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -353,6 +376,32 @@ class _RegisterPageState extends State<RegisterPage> {
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+      filled: true,
+      fillColor: Colors.white,
+    );
+  }
+
+  InputDecoration _passwordDecoration({
+    required bool obscure,
+    required VoidCallback onToggle,
+  }) {
+    return InputDecoration(
+      hintText: '••••••••',
+      prefixIcon: IconButton(
+        icon: Icon(
+          obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+          color: Colors.grey,
+        ),
+        onPressed: onToggle,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.grey),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
