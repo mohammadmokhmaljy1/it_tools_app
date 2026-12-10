@@ -146,9 +146,12 @@ class AppRouter {
         ),
         GoRoute(
           path: login,
-          builder: (context, state) =>
-              LoginPage(initialEmail: state.uri.queryParameters['email']),
+          builder: (context, state) => LoginPage(
+            initialEmail: state.uri.queryParameters['email'],
+            fromLocation: state.uri.queryParameters['from'],
+          ),
         ),
+
         GoRoute(
           path: forgotPassword,
           builder: (context, state) => const ForgotPasswordPage(),

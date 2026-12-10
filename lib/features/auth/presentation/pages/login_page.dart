@@ -1,24 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:it_tools_app/core/config/app_router.dart';
+import 'package:it_tools_app/core/utils/result.dart';
+import 'package:it_tools_app/core/utils/validators.dart';
+import 'package:it_tools_app/features/auth/domain/repositories/auth_repository.dart';
+import 'package:it_tools_app/features/auth/presentation/pages/email_otp_page.dart';
+import 'package:it_tools_app/features/auth/presentation/providers/auth_controller.dart';
 
-import 'register_page.dart';
-import 'forgot_password_page.dart';
-
-class LoginPage extends StatefulWidget {
+class LoginPage extends ConsumerStatefulWidget {
   final String? initialEmail;
+  final String? fromLocation;
 
-  const LoginPage({super.key, this.initialEmail});
+  const LoginPage({super.key, this.initialEmail, this.fromLocation});
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  ConsumerState<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends ConsumerState<LoginPage> {
   final _formKey = GlobalKey<FormState>();
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
 
   bool _obscurePassword = true;
+  bool _isLoading = false;
+  bool _isGoogleLoading = false;
+  String? _formErrorMessage;
 
   @override
   void initState() {
@@ -32,17 +42,98 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
-  void _submitLogin() {
-    if (_formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم التحقق من البيانات بنجاح، جاري تسجيل الدخول...'),
-          backgroundColor: Color(0xFF0578B7),
-        ),
-      );
+  Future<void> _submitLogin() async {
+    setState(() => _formErrorMessage = null);
+
+    if (!_formKey.currentState!.validate() || _isLoading) return;
+
+    setState(() => _isLoading = true);
+    final email = _emailController.text.trim();
+
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .login(email: email, password: _passwordController.text);
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    switch (result) {
+      case Success<AuthSession>():
+        final target = widget.fromLocation;
+        if (target != null && target.isNotEmpty) {
+          context.go(target);
+        } else {
+          context.go(AppRouter.home);
+        }
+
+      case Error<AuthSession>(:final failure):
+        final code = failure.code ?? '';
+        if (code == 'EMAIL_NOT_VERIFIED') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => EmailOtpPage(
+                email: email,
+                purpose: OtpPurpose.verifyEmail,
+                returnTo: widget.fromLocation,
+              ),
+            ),
+          );
+        } else if (code == 'ACCOUNT_LOCKED') {
+          setState(() {
+            _formErrorMessage = 'حاول بعد 15 دقيقة';
+          });
+        } else {
+          setState(() {
+            _formErrorMessage = failure.message.isNotEmpty
+                ? failure.message
+                : 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
+          });
+        }
+    }
+  }
+
+  Future<void> _submitGoogleLogin() async {
+    if (_isGoogleLoading || _isLoading) return;
+
+    setState(() {
+      _isGoogleLoading = true;
+      _formErrorMessage = null;
+    });
+
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .loginWithGoogle(idToken: 'fake-google-id-token');
+
+    if (!mounted) return;
+    setState(() => _isGoogleLoading = false);
+
+    switch (result) {
+      case Success<AuthSession>():
+        final target = widget.fromLocation;
+        if (target != null && target.isNotEmpty) {
+          context.go(target);
+        } else {
+          context.go(AppRouter.home);
+        }
+
+      case Error<AuthSession>(:final failure):
+        setState(() {
+          _formErrorMessage = failure.message;
+        });
+    }
+  }
+
+  void _continueAsGuest() {
+    final target = widget.fromLocation;
+    if (target != null && target == AppRouter.cart) {
+      context.go(target);
+    } else {
+      context.go(AppRouter.home);
     }
   }
 
@@ -50,10 +141,12 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFFFFFF),
+      resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.all(24.0),
             child: Form(
               key: _formKey,
@@ -96,6 +189,9 @@ class _LoginPageState extends State<LoginPage> {
                     controller: _emailController,
                     textAlign: TextAlign.right,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    onFieldSubmitted: (_) => _passwordFocusNode.requestFocus(),
+                    validator: Validators.email,
                     decoration: InputDecoration(
                       hintText: 'noor@devmmnd.com',
                       hintStyle: const TextStyle(color: Colors.grey),
@@ -126,15 +222,6 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                     ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'يرجى إدخال البريد الإلكتروني';
-                      }
-                      if (!value.contains('@') || !value.contains('.')) {
-                        return 'البريد الإلكتروني غير صالح';
-                      }
-                      return null;
-                    },
                   ),
                   const SizedBox(height: 20),
 
@@ -146,8 +233,15 @@ class _LoginPageState extends State<LoginPage> {
 
                   TextFormField(
                     controller: _passwordController,
+                    focusNode: _passwordFocusNode,
                     obscureText: _obscurePassword,
                     textAlign: TextAlign.right,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submitLogin(),
+                    validator: (value) => Validators.requiredField(
+                      value,
+                      fieldName: 'كلمة المرور',
+                    ),
                     decoration: InputDecoration(
                       hintText: '••••••••',
                       hintStyle: const TextStyle(color: Colors.grey),
@@ -187,30 +281,35 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                     ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'يرجى إدخال كلمة المرور';
-                      }
-                      if (value.length < 6) {
-                        return 'كلمة المرور يجب ألا تقل عن 6 أحرف';
-                      }
-                      return null;
-                    },
                   ),
+                  if (_formErrorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Text(
+                        _formErrorMessage!,
+                        style: TextStyle(
+                          color: Colors.red.shade800,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
-
-                  // الانتقال إلى صفحة استعادة كلمة المرور
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const ForgotPasswordPage(),
-                          ),
-                        );
-                      },
+                      onPressed: () => context.push(AppRouter.forgotPassword),
                       child: const Text(
                         'نسيت كلمة المرور؟',
                         style: TextStyle(
@@ -221,8 +320,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
-
+                  const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     height: 50,
@@ -233,19 +331,27 @@ class _LoginPageState extends State<LoginPage> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      onPressed: _submitLogin,
-                      child: const Text(
-                        'تسجيل الدخول',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
+                      onPressed: _isLoading ? null : _submitLogin,
+                      child: _isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'تسجيل الدخول',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 20),
-
                   Row(
                     children: [
                       Expanded(child: Divider(color: Colors.grey.shade300)),
@@ -257,7 +363,6 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                   ),
                   const SizedBox(height: 20),
-
                   SizedBox(
                     width: double.infinity,
                     height: 50,
@@ -268,29 +373,34 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         side: BorderSide(color: Colors.grey.shade300),
                       ),
-                      onPressed: () {},
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          CustomPaint(
-                            size: const Size(20, 20),
-                            painter: _GoogleLogoPainter(),
-                          ),
-                          const SizedBox(width: 12),
-                          const Text(
-                            'المتابعة باستخدام Google',
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: Colors.black87,
-                              fontWeight: FontWeight.w500,
+                      onPressed: _isGoogleLoading ? null : _submitGoogleLogin,
+                      child: _isGoogleLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CustomPaint(
+                                  size: const Size(20, 20),
+                                  painter: _GoogleLogoPainter(),
+                                ),
+                                const SizedBox(width: 12),
+                                const Text(
+                                  'المتابعة باستخدام Google',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    color: Colors.black87,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                   const SizedBox(height: 32),
-
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -299,14 +409,7 @@ class _LoginPageState extends State<LoginPage> {
                         style: TextStyle(color: Colors.grey),
                       ),
                       TextButton(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const RegisterPage(),
-                            ),
-                          );
-                        },
+                        onPressed: () => context.push(AppRouter.register),
                         child: const Text(
                           'إنشاء حساب',
                           style: TextStyle(
@@ -318,10 +421,9 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-
                   Center(
                     child: TextButton(
-                      onPressed: () {},
+                      onPressed: _continueAsGuest,
                       child: const Text(
                         'تصفّح كزائر',
                         style: TextStyle(
@@ -350,11 +452,9 @@ class _GoogleLogoPainter extends CustomPainter {
     final Offset center = Offset(w / 2, h / 2);
     final double radius = w / 2;
     final double strokeWidth = w * 0.2;
-
     final Paint paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
-
     paint.color = const Color(0xFFEA4335);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius - strokeWidth / 2),
@@ -363,7 +463,6 @@ class _GoogleLogoPainter extends CustomPainter {
       false,
       paint,
     );
-
     paint.color = const Color(0xFFFBBC05);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius - strokeWidth / 2),
@@ -372,7 +471,6 @@ class _GoogleLogoPainter extends CustomPainter {
       false,
       paint,
     );
-
     paint.color = const Color(0xFF34A853);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius - strokeWidth / 2),
@@ -381,7 +479,6 @@ class _GoogleLogoPainter extends CustomPainter {
       false,
       paint,
     );
-
     paint.color = const Color(0xFF4285F4);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius - strokeWidth / 2),
@@ -390,11 +487,9 @@ class _GoogleLogoPainter extends CustomPainter {
       false,
       paint,
     );
-
     final Paint linePaint = Paint()
       ..color = const Color(0xFF4285F4)
       ..style = PaintingStyle.fill;
-
     canvas.drawRect(
       Rect.fromLTWH(w * 0.5, h * 0.41, w * 0.48, strokeWidth),
       linePaint,

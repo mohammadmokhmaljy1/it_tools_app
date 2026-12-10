@@ -135,18 +135,22 @@ void main() {
     await tester.pumpAndSettle();
 
     router.go(AppRouter.checkout);
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
     expect(find.byType(LoginPage), findsOneWidget);
 
     router.go(AppRouter.register);
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byType(RegisterPage), findsOneWidget);
 
     router.go(AppRouter.cart);
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byType(CartPage), findsOneWidget);
 
     router.go(AppRouter.checkout);
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byType(LoginPage), findsOneWidget);
 
@@ -156,6 +160,7 @@ void main() {
           accessToken: 'test-access',
           refreshToken: 'test-refresh',
         );
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byType(CheckoutPage), findsOneWidget);
   });
