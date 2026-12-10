@@ -212,7 +212,8 @@ void main() {
 
     router.go('${AppRouter.orders}/ord-1005');
     await tester.pumpAndSettle();
-    final rateButton = find.text('قيّم مشترياتك');
+    final rateButton = find.text('قيّم المنتجات');
+
     await tester.ensureVisible(rateButton);
     await tester.tap(rateButton);
     await tester.pumpAndSettle();

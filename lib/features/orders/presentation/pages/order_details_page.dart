@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:it_tools_app/features/checkout/domain/entities/checkout_entities.dart';
+import 'package:it_tools_app/features/orders/domain/entities/order_entities.dart';
+import 'package:it_tools_app/features/orders/domain/entities/order_status.dart';
+import 'package:it_tools_app/features/orders/presentation/models/order_preview.dart';
+import 'package:it_tools_app/features/orders/presentation/widgets/order_actions_section.dart';
+import 'package:it_tools_app/features/orders/presentation/widgets/order_status_timeline.dart';
 
-import '../../domain/entities/order_entities.dart';
-import '../../domain/entities/order_status.dart';
-import '../models/order_preview.dart';
-
-class OrderDetailsPage extends ConsumerWidget {
+class OrderDetailsPage extends ConsumerStatefulWidget {
   const OrderDetailsPage({
     super.key,
     required this.order,
@@ -17,33 +19,91 @@ class OrderDetailsPage extends ConsumerWidget {
   final Order? domainOrder;
   final VoidCallback? onRate;
 
-  bool get isOrderCompleted => domainOrder != null
-      ? domainOrder!.status == OrderStatus.completed
-      : order == OrderPreview.completed;
+  @override
+  ConsumerState<OrderDetailsPage> createState() => _OrderDetailsPageState();
+}
 
-  bool get canCancel => domainOrder != null
-      ? domainOrder!.canCancel
-      : (order == OrderPreview.newOrder || order == OrderPreview.shipping);
+class _OrderDetailsPageState extends ConsumerState<OrderDetailsPage> {
+  Order? _currentDomainOrder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final savedOrder = domainOrder;
-    final totals = savedOrder?.totals;
-    final products =
-        savedOrder?.items
-            .map(
-              (item) => (
-                name: item.productName,
-                details: '${item.variantLabel} · ${item.quantity} ×',
-                price: _usd(item.unitPrice * item.quantity),
-                assetPath: item.imageUrl,
-              ),
-            )
-            .toList() ??
-        orderPreviewProducts;
-    final displayTitle = domainOrder != null
-        ? 'طلب #${domainOrder!.number}'
-        : 'طلب #${order.id}';
+  void initState() {
+    super.initState();
+    _currentDomainOrder = widget.domainOrder;
+  }
+
+  Order _effectiveOrder() {
+    if (_currentDomainOrder != null) return _currentDomainOrder!;
+
+    // تحويل المعاينة الاحتياطية إلى كيان Order متكامل عند عدم تمرير domainOrder
+    final status = switch (widget.order) {
+      OrderPreview.newOrder => OrderStatus.newOrder,
+      OrderPreview.shipping => OrderStatus.outForDelivery,
+      OrderPreview.completed => OrderStatus.completed,
+      OrderPreview.cancelled => OrderStatus.cancelled,
+    };
+
+    return Order(
+      id: widget.order.id,
+      number: widget.order.id.replaceFirst('IT-2026-', ''),
+      status: status,
+      timeline: const [],
+      items: [
+        for (int i = 0; i < orderPreviewProducts.length; i++)
+          OrderItem(
+            productId: 'prod-$i',
+            variantId: 'var-$i',
+            productName: orderPreviewProducts[i].name,
+            variantLabel: 'افتراضي',
+            imageUrl: orderPreviewProducts[i].assetPath,
+            unitPrice: 43.23,
+            quantity: 1,
+          ),
+      ],
+      deliveryMethod: DeliveryMethod.shipping,
+      address: const Address(
+        id: 'addr-preview',
+        label: 'المنزل',
+        governorateId: 'aleppo',
+        governorateName: 'حلب',
+        details: 'الفرقان · شارع الجامعة',
+        phone: '0900000000',
+      ),
+      paymentCurrency: PaymentCurrency.usd,
+      totals: const OrderTotals(
+        subtotal: 106.60,
+        offersDiscount: 23.13,
+        shippingFee: 3.00,
+        totalUsd: 86.47,
+      ),
+      exchangeRate: 13000,
+      totalSyp: 1124110,
+      canCancel: status == OrderStatus.newOrder,
+      canRequestCancel: status == OrderStatus.confirmed,
+      canRate: status == OrderStatus.completed,
+      createdAt: DateTime(2026, 11, 10, 13, 40),
+    );
+  }
+
+  String _usd(double value) => '\$${value.toStringAsFixed(2)}';
+
+  String _syp(double value) {
+    final rounded = value.round().toString();
+    final formatted = rounded.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+    return '$formatted ل.س';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = _effectiveOrder();
+    final totals = order.totals;
+    final isSyp = order.paymentCurrency == PaymentCurrency.syp;
+    final addressText = order.address == null
+        ? 'استلام مباشر من المتجر'
+        : '${order.address!.governorateName} · ${order.address!.details}';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4FBFF),
@@ -52,42 +112,14 @@ class OrderDetailsPage extends ConsumerWidget {
         elevation: 0,
         centerTitle: true,
         automaticallyImplyLeading: false,
-        leading: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Center(
-            child: InkWell(
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('جاري الاتصال بالدعم...')),
-                );
-              },
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFD0E1ED)),
-                ),
-                child: const Icon(
-                  Icons.phone_outlined,
-                  color: Color(0xFF1E293B),
-                  size: 18,
-                ),
-              ),
-            ),
-          ),
-        ),
         title: Text(
-          displayTitle,
+          'طلب #${order.number}',
           style: const TextStyle(
             color: Colors.black,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
         ),
-
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -120,84 +152,17 @@ class OrderDetailsPage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. حالة الطلب والتتبع
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2EEF5)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE3F2FD),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            order.label,
-                            style: const TextStyle(
-                              color: Color(0xFF1976D2),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const Text(
-                          'حالة الطلب',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    _buildTimelineStep(
-                      title: 'جديد',
-                      subtitle: '10 تشرين الثاني · 01:40 م',
-                      isCompleted: true,
-                      isCurrent: false,
-                      hasLine: true,
-                    ),
-                    _buildTimelineStep(
-                      title: 'مؤكد',
-                      subtitle: '10 تشرين الثاني · 03:15 م',
-                      isCompleted: true,
-                      isCurrent: !isOrderCompleted,
-                      hasLine: true,
-                    ),
-                    _buildTimelineStep(
-                      title: 'قيد التوصيل',
-                      subtitle: '',
-                      isCompleted: isOrderCompleted,
-                      isCurrent: false,
-                      hasLine: true,
-                    ),
-                    _buildTimelineStep(
-                      title: 'مكتمل',
-                      subtitle: '',
-                      isCompleted: isOrderCompleted,
-                      isCurrent: false,
-                      hasLine: false,
-                    ),
-                  ],
-                ),
+              // 1. الخط الزمني العمودي للحالة وملاحظتها
+              OrderStatusTimeline(
+                status: order.status,
+                deliveryMethod: order.deliveryMethod,
+                timeline: order.timeline,
+                createdAt: order.createdAt,
               ),
 
               const SizedBox(height: 16),
 
-              // 2. المنتجات
+              // 2. المنتجات من لقطة الطلب (BR-23)
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -206,62 +171,36 @@ class OrderDetailsPage extends ConsumerWidget {
                   border: Border.all(color: const Color(0xFFE2EEF5)),
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'المنتجات (${products.length})',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
+                    Text(
+                      'المنتجات (${order.items.length})',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    for (final (index, product) in products.indexed) ...[
+                    for (final (index, item) in order.items.indexed) ...[
                       if (index > 0)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
                           child: Divider(color: Color(0xFFF1F5F9)),
                         ),
-                      _buildProductItem(
-                        name: product.name,
-                        details: product.details,
-                        price: product.price,
-                        assetPath: product.assetPath,
+                      _OrderSnapshotItemRow(
+                        item: item,
+                        formattedPrice: _usd(item.lineTotal),
                       ),
                     ],
                   ],
                 ),
               ),
 
-              // يظهر تقييم المشتريات فقط بعد اكتمال الطلب.
-              if (isOrderCompleted && onRate != null) ...[
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  onPressed: onRate,
-                  icon: const Icon(Icons.star_outline_rounded),
-                  label: const Text(
-                    'قيّم مشترياتك',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0077B6),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ],
-
               const SizedBox(height: 16),
 
-              // 3. التوصيل والدفع
+              // 3. التوصيل والدفع + الملخص المالي (مع دعم SYP وسعر الصرف المثبّت)
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -270,126 +209,83 @@ class OrderDetailsPage extends ConsumerWidget {
                   border: Border.all(color: const Color(0xFFE2EEF5)),
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'التوصيل والدفع',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
+                    const Text(
+                      'التوصيل والدفع',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _buildInfoRow('طريقة الاستلام', 'توصيل إلى العنوان'),
+                    _InfoRow(
+                      label: 'طريقة الاستلام',
+                      value: order.deliveryMethod.arabicLabel,
+                    ),
+                    if (order.deliveryMethod == DeliveryMethod.shipping) ...[
+                      const SizedBox(height: 8),
+                      _InfoRow(label: 'العنوان', value: addressText),
+                    ],
                     const SizedBox(height: 8),
-                    _buildInfoRow('العنوان', 'حلب · الفرقان · شارع الجامعة'),
-                    const SizedBox(height: 8),
-                    _buildInfoRow('الدفع', 'عند الاستلام (USD / SYP)'),
+                    _InfoRow(
+                      label: 'الدفع',
+                      value:
+                          'عند الاستلام · ${order.paymentCurrency.arabicLabel}',
+                    ),
+                    if (isSyp) ...[
+                      const SizedBox(height: 8),
+                      _InfoRow(
+                        label: 'سعر الصرف المثبّت',
+                        value: '1 USD = ${_syp(order.exchangeRate)}',
+                      ),
+                    ],
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Divider(color: Color(0xFFF1F5F9)),
                     ),
-                    _buildFinancialRow(
-                      'المجموع الفرعي',
-                      totals == null ? '\$106.60' : _usd(totals.subtotal),
+                    _FinancialRow(
+                      label: 'المجموع الفرعي',
+                      value: _usd(totals.subtotal),
                     ),
                     const SizedBox(height: 6),
-                    _buildFinancialRow(
-                      'الخصومات',
-                      totals == null
-                          ? '-\$23.13'
-                          : _usd(
-                              -(totals.offersDiscount + totals.couponDiscount),
-                            ),
+                    _FinancialRow(
+                      label: 'الخصومات',
+                      value: _usd(
+                        -(totals.offersDiscount + totals.couponDiscount),
+                      ),
                       isGreen: true,
                     ),
                     const SizedBox(height: 6),
-                    _buildFinancialRow(
-                      'التوصيل',
-                      totals == null ? '\$3.00' : _usd(totals.shippingFee),
+                    _FinancialRow(
+                      label: 'التوصيل',
+                      value: _usd(totals.shippingFee),
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Divider(color: Color(0xFFF1F5F9)),
                     ),
-                    _buildFinancialRow(
-                      'الإجمالي',
-                      totals == null ? '\$86.47' : _usd(totals.totalUsd),
+                    _FinancialRow(
+                      label: 'الإجمالي',
+                      value: isSyp
+                          ? '${_syp(order.totalSyp)} (${_usd(totals.totalUsd)})'
+                          : _usd(totals.totalUsd),
                       isBold: true,
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(height: 16),
-
-              // 4. التنبيه: يظهر فقط قبل اكتمال الطلب.
-              if (canCancel)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFEF3C7)),
-                  ),
-                  child: const Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'طلبك مؤكد. يمكنك إرسال طلب إلغاء واستراجعه للإدارة. لا يمكن الإلغاء بعد خروج الطلب للتوصيل.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFFB45309),
-                          ),
-                          textAlign: TextAlign.right,
-                        ),
-                      ),
-                      SizedBox(width: 8),
-                      Icon(
-                        Icons.info_outline,
-                        color: Color(0xFFD97706),
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                ),
-
-              if (canCancel) const SizedBox(height: 16),
-
-              // 5. زر طلب الإلغاء: لا يمكن إلغاء طلب مكتمل.
-              if (canCancel)
-                OutlinedButton(
-                  onPressed: () {
-                    _showCancelOrderBottomSheet(context);
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFD32F2F),
-                    side: const BorderSide(color: Color(0xFFD32F2F)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.cancel_outlined, size: 18),
-                      SizedBox(width: 8),
-                      Text(
-                        'طلب إلغاء الطلب',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
+              // 4. أزرار الإجراءات والتواصل حسب الأعلام (Flags)
+              OrderActionsSection(
+                order: order,
+                onRate: widget.onRate,
+                onOrderUpdated: (updated) {
+                  setState(() => _currentDomainOrder = updated);
+                },
+              ),
               const SizedBox(height: 20),
             ],
           ),
@@ -397,329 +293,55 @@ class OrderDetailsPage extends ConsumerWidget {
       ),
     );
   }
+}
 
-  // نافذة إلغاء الطلب
-  void _showCancelOrderBottomSheet(BuildContext context) {
-    String selectedReason = 'تأخر موعد التوصيل';
-
-    final List<String> reasons = [
-      'طلبت المنتج بالخطأ',
-      'وجدت سعراً أفضل',
-      'تأخر موعد التوصيل',
-      'أريد تعديل الطلب',
-      'سبب آخر',
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setStateModal) {
-            return SafeArea(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-                    left: 20,
-                    right: 20,
-                    top: 12,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // الخط العلوي
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      Text(
-                        'طلب إلغاء الطلب #${order.id}',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                        textAlign: TextAlign.right,
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      const Text(
-                        'طلبك مؤكد، لذلك سيرسل طلب الإلغاء للإدارة للموافقة. سنعلمك بالنتيجة داخل التطبيق.',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
-                        textAlign: TextAlign.right,
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      const Text(
-                        'سبب الإلغاء',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                        textAlign: TextAlign.right,
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      // خيارات سبب الإلغاء
-                      RadioGroup<String>(
-                        groupValue: selectedReason,
-                        onChanged: (value) {
-                          if (value == null) return;
-                          setStateModal(() {
-                            selectedReason = value;
-                          });
-                        },
-                        child: Column(
-                          children: reasons.map((reason) {
-                            return RadioListTile<String>(
-                              title: Text(
-                                reason,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.black87,
-                                ),
-                                textAlign: TextAlign.right,
-                              ),
-                              value: reason,
-                              activeColor: const Color(0xFF0077B6),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.trailing,
-                            );
-                          }).toList(),
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // أزرار التراجع والإرسال
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () {
-                                Navigator.pop(context);
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF0077B6),
-                                backgroundColor: const Color(0xFFF4FBFF),
-                                side: const BorderSide(
-                                  color: Color(0xFFD0E1ED),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: const Text(
-                                'تراجع',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(width: 12),
-
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Navigator.pop(context);
-
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'تم إرسال طلب الإلغاء بسبب: $selectedReason',
-                                    ),
-                                  ),
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFD32F2F),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                elevation: 0,
-                              ),
-                              child: const Text(
-                                'إرسال طلب الإلغاء',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 24),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  // خطوات تتبع الطلب
-  Widget _buildTimelineStep({
-    required String title,
-    required String subtitle,
-    required bool isCompleted,
-    required bool isCurrent,
-    required bool hasLine,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: isCurrent || isCompleted
-                      ? FontWeight.bold
-                      : FontWeight.normal,
-                  color: isCurrent || isCompleted
-                      ? Colors.black87
-                      : Colors.grey,
-                ),
-                textAlign: TextAlign.right,
-              ),
-              if (subtitle.isNotEmpty)
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
-                  textAlign: TextAlign.right,
-                ),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-
-        const SizedBox(width: 12),
-
-        Column(
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isCurrent || isCompleted
-                      ? const Color(0xFF0077B6)
-                      : Colors.grey.shade300,
-                  width: 2,
-                ),
-                color: isCurrent
-                    ? Colors.white
-                    : (isCompleted ? const Color(0xFF0077B6) : Colors.white),
-              ),
-              child: isCurrent
-                  ? Center(
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color(0xFF0077B6),
-                        ),
-                      ),
-                    )
-                  : (isCompleted
-                        ? const Icon(Icons.check, size: 12, color: Colors.white)
-                        : null),
-            ),
-
-            if (hasLine)
-              Container(
-                width: 2,
-                height: 28,
-                color: isCompleted
-                    ? const Color(0xFF0077B6)
-                    : Colors.grey.shade300,
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // عنصر المنتج
-  Widget _buildProductItem({
-    required String name,
-    required String details,
-    required String price,
-    required String assetPath,
-  }) {
+class _OrderSnapshotItemRow extends StatelessWidget {
+  final OrderItem item;
+  final String formattedPrice;
+  const _OrderSnapshotItemRow({
+    required this.item,
+    required this.formattedPrice,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final isNetwork =
+        item.imageUrl.startsWith('http://') ||
+        item.imageUrl.startsWith('https://');
     return Row(
       children: [
         Text(
-          price,
+          formattedPrice,
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
             color: Colors.black87,
           ),
         ),
-
         const Spacer(),
-
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              name,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
+        Expanded(
+          flex: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                item.productName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              details,
-              style: const TextStyle(fontSize: 11, color: Colors.grey),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                '${item.variantLabel} · ${item.quantity} ×',
+                style: const TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            ],
+          ),
         ),
-
         const SizedBox(width: 12),
-
         Container(
           width: 48,
           height: 48,
@@ -731,53 +353,63 @@ class OrderDetailsPage extends ConsumerWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: Image(
-              image:
-                  assetPath.startsWith('https://') ||
-                      assetPath.startsWith('http://')
-                  ? NetworkImage(assetPath)
-                  : AssetImage(assetPath),
+              image: isNetwork
+                  ? NetworkImage(item.imageUrl) as ImageProvider
+                  : AssetImage(item.imageUrl),
               fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
-                return const Icon(
-                  Icons.image_not_supported,
-                  size: 20,
-                  color: Colors.grey,
-                );
-              },
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.shopping_bag_outlined,
+                size: 20,
+                color: Colors.grey,
+              ),
             ),
           ),
         ),
       ],
     );
   }
+}
 
-  String _usd(double value) => '\$${value.toStringAsFixed(2)}';
-
-  // معلومات التوصيل
-  Widget _buildInfoRow(String label, String value) {
+class _InfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  const _InfoRow({required this.label, required this.value});
+  @override
+  Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 13,
-            color: Colors.black87,
-            fontWeight: FontWeight.w500,
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.left,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Colors.black87,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
+        const SizedBox(width: 12),
         Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
       ],
     );
   }
+}
 
-  // الحسابات المالية
-  Widget _buildFinancialRow(
-    String label,
-    String value, {
-    bool isGreen = false,
-    bool isBold = false,
-  }) {
+class _FinancialRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isGreen;
+  final bool isBold;
+  const _FinancialRow({
+    required this.label,
+    required this.value,
+    this.isGreen = false,
+    this.isBold = false,
+  });
+  @override
+  Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
