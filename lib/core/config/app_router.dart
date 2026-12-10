@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:it_tools_app/core/widgets/custom_bottom_nav_bar.dart';
+import 'package:it_tools_app/core/widgets/app_bottom_nav_bar.dart';
 import 'package:it_tools_app/core/widgets/no_internet_view.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/forgot_password_page.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/login_page.dart';
@@ -75,7 +75,7 @@ class AppRouter {
     if (destination != null &&
         !destination.hasScheme &&
         !destination.hasAuthority &&
-        _isProtectedPath(destination.path)) {
+        (_isProtectedPath(destination.path) || destination.path == cart)) {
       return destination.toString();
     }
     return null;
@@ -144,7 +144,7 @@ class AppRouter {
           path: onboarding,
           builder: (context, state) => const OnboardingScreen(),
         ),
-                GoRoute(
+        GoRoute(
           path: login,
           builder: (context, state) => LoginPage(
             initialEmail: state.uri.queryParameters['email'],
@@ -164,52 +164,81 @@ class AppRouter {
             );
           },
         ),
-
         GoRoute(
           path: register,
           builder: (context, state) => const RegisterPage(),
         ),
-        GoRoute(
-          path: '/home',
-          name: 'home',
-          builder: (context, state) => const HomeScreen(),
-        ),
-        GoRoute(
-          path: '/categories',
-          name: 'categories',
-          builder: (context, state) => const CategoriesPage(),
-        ),
-        GoRoute(
-          path: cart,
-          name: 'cart',
-          builder: (context, state) => const CartPage(),
-        ),
-        GoRoute(
-          path: favorites,
-          name: 'favorites',
-          builder: (context, state) => const FavoritesPage(),
-        ),
-        GoRoute(
-          path: profile,
-          name: 'profile',
-          builder: (context, state) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => context.push(orders),
-                child: const Text('طلباتي'),
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, navigationShell) {
+            return Scaffold(
+              body: navigationShell,
+              bottomNavigationBar: AppBottomNavBar(
+                currentIndex: navigationShell.currentIndex,
+                onTap: (index) => navigationShell.goBranch(
+                  index,
+                  initialLocation: index == navigationShell.currentIndex,
+                ),
               ),
+            );
+          },
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: home,
+                  name: 'home',
+                  builder: (context, state) =>
+                      const HomeScreen(showBottomNav: false),
+                ),
+              ],
             ),
-            bottomNavigationBar: CustomBottomNavBar(
-              currentIndex: 4,
-              onTap: (index) {
-                if (index == 0) context.go(AppRouter.home);
-                if (index == 1) context.go(AppRouter.categories);
-                if (index == 2) context.go(AppRouter.cart);
-                if (index == 3) context.go(AppRouter.favorites);
-                if (index == 4) context.go(AppRouter.profile);
-              },
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: categories,
+                  name: 'categories',
+                  builder: (context, state) =>
+                      const CategoriesPage(showBottomNav: false),
+                ),
+              ],
             ),
-          ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: cart,
+                  name: 'cart',
+                  builder: (context, state) =>
+                      const CartPage(showBottomNav: false),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: favorites,
+                  name: 'favorites',
+                  builder: (context, state) =>
+                      const FavoritesPage(showBottomNav: false),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: profile,
+                  name: 'profile',
+                  builder: (context, state) => Scaffold(
+                    body: Center(
+                      child: TextButton(
+                        onPressed: () => context.push(orders),
+                        child: const Text('طلباتي'),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
         GoRoute(
           path: productList,
@@ -230,163 +259,162 @@ class AppRouter {
           routes: [
             GoRoute(
               path: ':id',
-              builder: (context, state) {
-                final orderId = state.pathParameters['id'] ?? '';
-                return Consumer(
-                  builder: (context, ref, _) {
-                    final ordersRepo = ref.watch(ordersRepositoryProvider);
-                    return FutureBuilder<Order>(
-                      future: ordersRepo.getOrderById(orderId),
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState ==
-                            ConnectionState.waiting) {
-                          return const Scaffold(
-                            body: Center(child: CircularProgressIndicator()),
-                          );
-                        }
-                        final domainOrder = snapshot.data;
-                        if (domainOrder != null) {
-                          return OrderDetailsPage(
-                            order: _toOrderPreview(domainOrder),
-                            domainOrder: domainOrder,
-                            onRate: () =>
-                                context.push('$ratings/${domainOrder.id}'),
-                          );
-                        }
-                        final fallback = OrderPreview.fromId(orderId);
-                        if (fallback == null) {
-                          return const Scaffold(
-                            body: Center(child: Text('الطلب غير موجود')),
-                          );
-                        }
-                        return OrderDetailsPage(
-                          order: fallback,
-                          onRate: () => context.push('$ratings/${fallback.id}'),
-                        );
-                      },
-                    );
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-        GoRoute(
-          path: '$ratings/:orderId',
-          builder: (context, state) {
-            final orderId = state.pathParameters['orderId'] ?? '';
-            return Consumer(
-              builder: (context, ref, _) {
-                final ordersRepo = ref.watch(ordersRepositoryProvider);
-                return FutureBuilder(
-                  future: ordersRepo.getOrderById(orderId),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Scaffold(
-                        body: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    final domainOrder = snapshot.data;
-                    final fallback = OrderPreview.fromId(orderId);
-                    final isCompleted =
-                        domainOrder?.status == OrderStatus.completed ||
-                        fallback == OrderPreview.completed;
-                    if (!isCompleted) {
-                      return const Scaffold(
-                        body: Center(
-                          child: Text('التقييم متاح للطلبات المكتملة فقط'),
-                        ),
-                      );
-                    }
-                    final items = domainOrder?.items ?? const [];
-                    return RateProductsPage(
-                      key: ValueKey(orderId),
-                      products: items.isNotEmpty
-                          ? [
-                              for (final item in items)
-                                ProductRatingItem(
-                                  name: item.productName,
-                                  assetPath: item.imageUrl,
-                                ),
-                            ]
-                          : [
-                              for (final product in orderPreviewProducts)
-                                ProductRatingItem(
-                                  name: product.name,
-                                  assetPath: product.assetPath,
-                                ),
-                            ],
-                    );
-                  },
-                );
-              },
-            );
-          },
-        ),
-        GoRoute(
-          path: checkout,
-          name: 'checkout',
-          builder: (context, state) => const CheckoutPage(),
-        ),
-        GoRoute(
-          path: guestCheckoutGate,
-          name: 'guest-checkout-gate',
-          builder: (context, state) {
-            final from =
-                _resolveResumeLocation(state.uri.queryParameters['from']) ??
-                checkout;
-            return GuestCheckoutGatePage(destinationPath: from);
-          },
-        ),
-        GoRoute(
-          path: orderSuccess,
-          name: 'order-success',
-          builder: (context, state) {
-            final data = state.extra as Map<String, dynamic>?;
-            return OrderSuccessPage(
-              orderNumber: (data?['orderNumber'] as String?) ?? 'IT-2026-1048',
-              isPickup: (data?['isPickup'] as bool?) ?? false,
-              deliveryLabel:
-                  (data?['deliveryLabel'] as String?) ?? 'توصيل إلى حلب',
-              totalAmount: (data?['totalAmount'] as double?) ?? 86.47,
-            );
-          },
-        ),
-        GoRoute(
-          path: noInternet,
-          name: 'no-internet',
-          builder: (context, state) => NoInternetView(
-            onRetry: () {
-              if (context.canPop()) context.pop();
-            },
-          ),
-        ),
-        GoRoute(
-          path: productDetails,
-          name: 'product-details',
-          builder: (context, state) {
-            final product = state.extra as Map<String, dynamic>?;
-            return ProductDetailsPage(product: product);
-          },
-        ),
-        GoRoute(
-          path: offerDetails,
-          name: 'offer-details',
-          builder: (context, state) {
-            final data = state.extra as Map<String, dynamic>? ?? const {};
-            return OfferDetailsPage(
-              offerId: (data['id'] as String?) ?? '',
-              fallbackTitle: data['title'] as String?,
-            );
-          },
-        ),
-      ],
-    );
-  }
+builder: (context, state) {
+final orderId = state.pathParameters['id'] ?? '';
+return Consumer(
+builder: (context, ref, _) {
+final ordersRepo = ref.watch(ordersRepositoryProvider);
+return FutureBuilder(
+future: ordersRepo.getOrderById(orderId),
+builder: (context, snapshot) {
+if (snapshot.connectionState ==
+ConnectionState.waiting) {
+return const Scaffold(
+body: Center(child: CircularProgressIndicator()),
+);
 }
-
+final domainOrder = snapshot.data;
+if (domainOrder != null) {
+return OrderDetailsPage(
+order: _toOrderPreview(domainOrder),
+domainOrder: domainOrder,
+onRate: () =>
+context.push('$ratings/${domainOrder.id}'),
+);
+}
+final fallback = OrderPreview.fromId(orderId);
+if (fallback == null) {
+return const Scaffold(
+body: Center(child: Text('الطلب غير موجود')),
+);
+}
+return OrderDetailsPage(
+order: fallback,
+onRate: () => context.push('$ratings/${fallback.id}'),
+);
+},
+);
+},
+);
+},
+),
+],
+),
+GoRoute(
+path: '$ratings/:orderId',
+builder: (context, state) {
+final orderId = state.pathParameters['orderId'] ?? '';
+return Consumer(
+builder: (context, ref, _) {
+final ordersRepo = ref.watch(ordersRepositoryProvider);
+return FutureBuilder(
+future: ordersRepo.getOrderById(orderId),
+builder: (context, snapshot) {
+if (snapshot.connectionState == ConnectionState.waiting) {
+return const Scaffold(
+body: Center(child: CircularProgressIndicator()),
+);
+}
+final domainOrder = snapshot.data;
+final fallback = OrderPreview.fromId(orderId);
+final isCompleted =
+domainOrder?.status == OrderStatus.completed ||
+fallback == OrderPreview.completed;
+if (!isCompleted) {
+return const Scaffold(
+body: Center(
+child: Text('التقييم متاح للطلبات المكتملة فقط'),
+),
+);
+}
+final items = domainOrder?.items ?? const [];
+return RateProductsPage(
+key: ValueKey(orderId),
+products: items.isNotEmpty
+? [
+for (final item in items)
+ProductRatingItem(
+name: item.productName,
+assetPath: item.imageUrl,
+),
+]
+: [
+for (final product in orderPreviewProducts)
+ProductRatingItem(
+name: product.name,
+assetPath: product.assetPath,
+),
+],
+);
+},
+);
+},
+);
+},
+),
+GoRoute(
+path: checkout,
+name: 'checkout',
+builder: (context, state) => const CheckoutPage(),
+),
+GoRoute(
+path: guestCheckoutGate,
+name: 'guest-checkout-gate',
+builder: (context, state) {
+final from =
+_resolveResumeLocation(state.uri.queryParameters['from']) ??
+checkout;
+return GuestCheckoutGatePage(destinationPath: from);
+},
+),
+GoRoute(
+path: orderSuccess,
+name: 'order-success',
+builder: (context, state) {
+final data = state.extra as Map<String, dynamic>?;
+return OrderSuccessPage(
+orderNumber: (data?['orderNumber'] as String?) ?? 'IT-2026-1048',
+isPickup: (data?['isPickup'] as bool?) ?? false,
+deliveryLabel:
+(data?['deliveryLabel'] as String?) ?? 'توصيل إلى حلب',
+totalAmount: (data?['totalAmount'] as double?) ?? 86.47,
+);
+},
+),
+GoRoute(
+path: noInternet,
+name: 'no-internet',
+builder: (context, state) => NoInternetView(
+onRetry: () {
+if (context.canPop()) context.pop();
+},
+),
+),
+GoRoute(
+path: productDetails,
+name: 'product-details',
+builder: (context, state) {
+final product = state.extra as Map<String, dynamic>?;
+return ProductDetailsPage(product: product);
+},
+),
+GoRoute(
+path: offerDetails,
+name: 'offer-details',
+builder: (context, state) {
+final data = state.extra as Map<String, dynamic>? ?? const {};
+return OfferDetailsPage(
+offerId: (data['id'] as String?) ?? '',
+fallbackTitle: data['title'] as String?,
+);
+},
+),
+],
+);
+}
+}
 final storeRouterProvider = Provider((ref) {
-  final router = AppRouter.create(ref);
-  ref.onDispose(router.dispose);
-  return router;
+final router = AppRouter.create(ref);
+ref.onDispose(router.dispose);
+return router;
 });

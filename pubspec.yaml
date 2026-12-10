@@ -44,7 +44,9 @@ dependencies:
   google_fonts: ^9.0.0
   flutter_localizations:
     sdk: flutter
-  freezed_annotation: ^3.1.0
+  uuid: ^4.6.0
+  iconsax: ^0.0.8
+  skeletonizer: ^3.0.0
 
 dev_dependencies:
   flutter_test:

@@ -9,6 +9,7 @@ import 'package:it_tools_app/features/cart/domain/entities/cart_entities.dart';
 import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
 import 'package:it_tools_app/features/checkout/domain/entities/checkout_entities.dart';
 import 'package:it_tools_app/features/checkout/presentation/providers/checkout_controller.dart';
+import 'package:it_tools_app/features/checkout/presentation/providers/checkout_providers.dart';
 import 'package:it_tools_app/features/checkout/presentation/widgets/checkout/checkout_address_form.dart';
 import 'package:it_tools_app/features/checkout/presentation/widgets/checkout/checkout_delivery_method_section.dart';
 import 'package:it_tools_app/features/checkout/presentation/widgets/checkout/checkout_payment_and_summary.dart';
@@ -48,7 +49,34 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     final createdOrder = await controller.placeOrder(
       notes: _notesController.text.trim(),
     );
-    if (!mounted || createdOrder == null) return;
+    if (!mounted) return;
+
+    if (createdOrder == null) {
+      final message =
+          controller.errorMessage ??
+          'تعذّر تأكيد الطلب، يرجى المحاولة مرة أخرى';
+      if (controller.shouldReturnToCart) {
+        controller.onCartChanged();
+        await cartController.loadCart();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(message), backgroundColor: AppColors.danger),
+          );
+        context.go(AppRouter.cart);
+        return;
+      }
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(message), backgroundColor: AppColors.danger),
+        );
+      return;
+    }
+
+    ref.invalidate(ordersRepositoryProvider);
 
     await cartController.clear();
     if (!mounted) return;
@@ -80,17 +108,22 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         final isHomeDelivery =
             controller.deliveryMethod == DeliveryMethod.shipping;
         final int totalPieces = cart.totalItemsCount;
-        final double subtotal = cart.totals.subtotal;
-        final double totalDiscount =
-            cart.totals.offersDiscount + cart.totals.couponDiscount;
+        final double subtotal = preview?.subtotal ?? cart.totals.subtotal;
+        final double totalDiscount = preview != null
+            ? (preview.offersDiscount + preview.couponDiscount)
+            : (cart.totals.offersDiscount + cart.totals.couponDiscount);
         final double deliveryFee = cart.isEmpty
             ? 0.0
-            : (isHomeDelivery ? controller.activeGovernorate.shippingFee : 0.0);
+            : (preview?.shippingFee ??
+                  (isHomeDelivery
+                      ? controller.activeGovernorate.shippingFee
+                      : 0.0));
         final double finalTotal = cart.isEmpty
             ? 0.0
-            : (cart.totals.total + deliveryFee);
+            : (preview?.totalUsd ?? (cart.totals.total + deliveryFee));
         final double exchangeRate = preview?.exchangeRate ?? 11500.0;
-        final double totalSyp = finalTotal * exchangeRate;
+        final double totalSyp =
+            preview?.totalSyp ?? (finalTotal * exchangeRate);
         final bool canConfirmOrder =
             !cart.isEmpty &&
             cart.warnings.isEmpty &&
@@ -252,7 +285,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                         children: [
                           Text('الإجمالي', style: AppTextStyles.caption),
                           Text(
-                            '\$${finalTotal.toStringAsFixed(2)}',
+                            finalTotal.toStringAsFixed(2),
                             style: AppTextStyles.priceLarge,
                           ),
                         ],
