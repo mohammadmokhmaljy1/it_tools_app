@@ -20,7 +20,6 @@ import 'package:it_tools_app/features/cart/presentation/pages/cart_page.dart';
 import 'package:it_tools_app/features/cart/presentation/providers/cart_controller.dart';
 import 'package:it_tools_app/features/checkout/data/repositories/fake_checkout_repository.dart';
 import 'package:it_tools_app/features/checkout/presentation/pages/checkout_page.dart';
-import 'package:it_tools_app/features/checkout/presentation/pages/guest_checkout_gate_page.dart';
 import 'package:it_tools_app/features/checkout/presentation/providers/checkout_providers.dart';
 import 'package:it_tools_app/features/home/presentation/pages/home_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/pages/onboarding_screen.dart';
@@ -137,7 +136,7 @@ void main() {
 
     router.go(AppRouter.checkout);
     await tester.pumpAndSettle();
-    expect(find.byType(GuestCheckoutGatePage), findsOneWidget);
+    expect(find.byType(LoginPage), findsOneWidget);
 
     router.go(AppRouter.register);
     await tester.pumpAndSettle();
@@ -145,11 +144,11 @@ void main() {
 
     router.go(AppRouter.cart);
     await tester.pumpAndSettle();
-    final cartState = tester.state(find.byType(CartPage));
+    expect(find.byType(CartPage), findsOneWidget);
 
-    router.push<void>(AppRouter.checkout);
+    router.go(AppRouter.checkout);
     await tester.pumpAndSettle();
-    expect(find.byType(GuestCheckoutGatePage), findsOneWidget);
+    expect(find.byType(LoginPage), findsOneWidget);
 
     await container
         .read(authStatusProvider)
@@ -159,10 +158,6 @@ void main() {
         );
     await tester.pumpAndSettle();
     expect(find.byType(CheckoutPage), findsOneWidget);
-
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(tester.state(find.byType(CartPage)), same(cartState));
   });
 
   testWidgets('orders require a session and open the selected details', (

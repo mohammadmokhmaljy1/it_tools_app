@@ -106,7 +106,9 @@ class _EmailOtpPageState extends ConsumerState<EmailOtpPage> {
         SnackBar(
           content: Text(message, textAlign: TextAlign.center),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
+          backgroundColor: isError
+              ? Colors.red.shade700
+              : Colors.green.shade700,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -328,148 +330,147 @@ class _EmailOtpPageState extends ConsumerState<EmailOtpPage> {
                           controller: _controllers[index],
                           focusNode: _focusNodes[index],
                           hasError: _hasInvalidOtpError,
-onChanged: (val) => _handleBoxChanged(index, val),
-),
-),
-);
-}),
-),
-),
-if (_errorMessage != null) ...[
-const SizedBox(height: 12),
-Text(
-_errorMessage!,
-style: TextStyle(
-color: Colors.red.shade700,
-fontSize: 13,
-fontWeight: FontWeight.w500,
-),
-textAlign: TextAlign.center,
-),
-],
-const SizedBox(height: 24),
-// عدّاد 60 ثانية + زر إعادة الإرسال
-if (!canResend)
-Row(
-mainAxisAlignment: MainAxisAlignment.center,
-children: [
-Text(
-_formattedTime,
-style: const TextStyle(
-color: Color(0xFF0077B6),
-fontWeight: FontWeight.bold,
-),
-),
-const SizedBox(width: 6),
-const Text(
-'إعادة إرسال الرمز بعد',
-style: TextStyle(color: Colors.grey, fontSize: 13),
-),
-],
-)
-else
-TextButton(
-onPressed: _resendCode,
-child: const Text(
-'إعادة الإرسال',
-style: TextStyle(
-color: Color(0xFF0077B6),
-fontWeight: FontWeight.bold,
-fontSize: 14,
-),
-),
-),
-const SizedBox(height: 36),
-SizedBox(
-width: double.infinity,
-child: ElevatedButton(
-onPressed: _isVerifying ? null : _verifyOtp,
-style: ElevatedButton.styleFrom(
-backgroundColor: const Color(0xFF0077B6),
-padding: const EdgeInsets.symmetric(vertical: 16),
-shape: RoundedRectangleBorder(
-borderRadius: BorderRadius.circular(12),
-),
-elevation: 0,
-),
-child: _isVerifying
-? const SizedBox(
-height: 20,
-width: 20,
-child: CircularProgressIndicator(
-strokeWidth: 2,
-color: Colors.white,
-),
-)
-: const Text(
-'تأكيد',
-style: TextStyle(
-fontSize: 16,
-fontWeight: FontWeight.bold,
-color: Colors.white,
-),
-),
-),
-),
-const SizedBox(height: 20),
-],
-),
-),
-),
-);
+                          onChanged: (val) => _handleBoxChanged(index, val),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage!,
+                  style: TextStyle(
+                    color: Colors.red.shade700,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 24),
+              // عدّاد 60 ثانية + زر إعادة الإرسال
+              if (!canResend)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      _formattedTime,
+                      style: const TextStyle(
+                        color: Color(0xFF0077B6),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Text(
+                      'إعادة إرسال الرمز بعد',
+                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                  ],
+                )
+              else
+                TextButton(
+                  onPressed: _resendCode,
+                  child: const Text(
+                    'إعادة الإرسال',
+                    style: TextStyle(
+                      color: Color(0xFF0077B6),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 36),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isVerifying ? null : _verifyOtp,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0077B6),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: _isVerifying
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'تأكيد',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
-}
+
 /// ويدجت الخانة الواحدة (OTPBox) بحدود تتلون بالأحمر عند الخطأ
 class _OTPBox extends StatelessWidget {
-final TextEditingController controller;
-final FocusNode focusNode;
-final bool hasError;
-final ValueChanged onChanged;
-const _OTPBox({
-required this.controller,
-required this.focusNode,
-required this.hasError,
-required this.onChanged,
-});
-@override
-Widget build(BuildContext context) {
-final borderColor = hasError
-? Colors.red.shade600
-: const Color(0xFFB3E5FC);
-final focusedColor = hasError
-? Colors.red.shade700
-: const Color(0xFF0077B6);
-return SizedBox(
-height: 55,
-child: TextFormField(
-controller: controller,
-focusNode: focusNode,
-keyboardType: TextInputType.number,
-textAlign: TextAlign.center,
-inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-style: TextStyle(
-fontSize: 20,
-fontWeight: FontWeight.bold,
-color: hasError ? Colors.red.shade700 : const Color(0xFF0077B6),
-),
-decoration: InputDecoration(
-counterText: '',
-contentPadding: EdgeInsets.zero,
-enabledBorder: OutlineInputBorder(
-borderRadius: BorderRadius.circular(10),
-borderSide: BorderSide(color: borderColor, width: 1.5),
-),
-focusedBorder: OutlineInputBorder(
-borderRadius: BorderRadius.circular(10),
-borderSide: BorderSide(color: focusedColor, width: 2),
-),
-filled: true,
-fillColor: hasError
-? Colors.red.shade50
-: const Color(0xFFF1F8FF),
-),
-onChanged: onChanged,
-),
-);
-}
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool hasError;
+  final ValueChanged onChanged;
+  const _OTPBox({
+    required this.controller,
+    required this.focusNode,
+    required this.hasError,
+    required this.onChanged,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final borderColor = hasError
+        ? Colors.red.shade600
+        : const Color(0xFFB3E5FC);
+    final focusedColor = hasError
+        ? Colors.red.shade700
+        : const Color(0xFF0077B6);
+    return SizedBox(
+      height: 55,
+      child: TextFormField(
+        controller: controller,
+        focusNode: focusNode,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+          color: hasError ? Colors.red.shade700 : const Color(0xFF0077B6),
+        ),
+        decoration: InputDecoration(
+          counterText: '',
+          contentPadding: EdgeInsets.zero,
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: borderColor, width: 1.5),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: focusedColor, width: 2),
+          ),
+          filled: true,
+          fillColor: hasError ? Colors.red.shade50 : const Color(0xFFF1F8FF),
+        ),
+        onChanged: onChanged,
+      ),
+    );
+  }
 }

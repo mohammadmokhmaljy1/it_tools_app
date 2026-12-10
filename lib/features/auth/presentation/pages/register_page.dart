@@ -88,9 +88,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       case Success<AppUser>():
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => EmailOtpPage(email: email),
-          ),
+          MaterialPageRoute(builder: (context) => EmailOtpPage(email: email)),
         );
       case Error<AppUser>(:final failure):
         final isEmailTaken =
