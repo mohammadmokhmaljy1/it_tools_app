@@ -26,7 +26,7 @@ import 'package:it_tools_app/features/home/presentation/pages/home_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/pages/onboarding_screen.dart';
 import 'package:it_tools_app/features/onboarding/presentation/providers/app_config_provider.dart';
 import 'package:it_tools_app/features/orders/data/repositories/fake_orders_repository.dart';
-import 'package:it_tools_app/features/orders/presentation/pages/orders_page.dart';
+import 'package:it_tools_app/features/orders/presentation/pages/my_orders_page.dart';
 
 class _EmptyCartRemoteDataSource implements CartRemoteDataSource {
   CartModel get _empty => CartModel.fromJson(const {});
@@ -199,7 +199,7 @@ void main() {
           refreshToken: 'test-refresh',
         );
     await tester.pumpAndSettle();
-    expect(find.byType(OrdersPage), findsOneWidget);
+    expect(find.byType(MyOrdersPage), findsOneWidget);
 
     await tester.tap(find.text('التفاصيل').first);
     await tester.pumpAndSettle();

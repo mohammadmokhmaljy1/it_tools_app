@@ -24,7 +24,7 @@ import 'package:it_tools_app/features/search/presentation/pages/search_page.dart
 
 import '../../features/orders/presentation/models/order_preview.dart';
 import '../../features/orders/presentation/pages/order_details_page.dart';
-import '../../features/orders/presentation/pages/orders_page.dart';
+import '../../features/orders/presentation/pages/my_orders_page.dart';
 import '../../features/reviews/presentation/pages/rate_products_page.dart';
 import '../auth/auth_status_provider.dart';
 
@@ -260,7 +260,7 @@ class AppRouter {
         builder: (context, state) => ListenableBuilder(
           listenable: auth,
           builder: (context, _) =>
-              auth.isAuthenticated ? const OrdersPage() : const LoginPage(),
+              auth.isAuthenticated ? const MyOrdersPage() : const LoginPage(),
         ),
         routes: [
           GoRoute(

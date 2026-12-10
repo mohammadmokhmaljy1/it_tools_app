@@ -47,4 +47,6 @@ class AppAssets {
       '$iconsBase/nav_favorites_filled.png';
   static const String navProfileOutline = '$iconsBase/nav_profile_outline.png';
   static const String navProfileFilled = '$iconsBase/nav_profile_filled.png';
+  // Empty States
+  static const String emptyOrders = '$imagesBase/empty_states/empty-orders.png';
 }
