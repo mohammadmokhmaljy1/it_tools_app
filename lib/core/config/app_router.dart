@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:it_tools_app/core/widgets/custom_bottom_nav_bar.dart';
 import 'package:it_tools_app/core/widgets/no_internet_view.dart';
+import 'package:it_tools_app/features/auth/presentation/pages/forgot_password_page.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/login_page.dart';
 import 'package:it_tools_app/features/auth/presentation/pages/register_page.dart';
+import 'package:it_tools_app/features/auth/presentation/pages/reset_password_page.dart';
 import 'package:it_tools_app/features/auth/presentation/providers/auth_controller.dart';
 import 'package:it_tools_app/features/cart/presentation/pages/cart_page.dart';
 import 'package:it_tools_app/features/catalog/presentation/pages/product_details_page.dart';
@@ -34,6 +36,8 @@ class AppRouter {
   static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String register = '/register';
+  static const String forgotPassword = '/forgot-password';
+  static const String resetPassword = '/reset-password';
   static const String home = '/home';
   static const String categories = '/categories';
   static const String productList = '/product-list';
@@ -140,10 +144,27 @@ class AppRouter {
           path: onboarding,
           builder: (context, state) => const OnboardingScreen(),
         ),
-        GoRoute(
+                GoRoute(
           path: login,
-          builder: (context, state) => const LoginPage(),
+          builder: (context, state) => LoginPage(
+            initialEmail: state.uri.queryParameters['email'],
+          ),
         ),
+        GoRoute(
+          path: forgotPassword,
+          builder: (context, state) => const ForgotPasswordPage(),
+        ),
+        GoRoute(
+          path: resetPassword,
+          builder: (context, state) {
+            final data = state.extra as ({String email, String code})?;
+            return ResetPasswordPage(
+              email: data?.email ?? '',
+              code: data?.code ?? '',
+            );
+          },
+        ),
+
         GoRoute(
           path: register,
           builder: (context, state) => const RegisterPage(),
@@ -240,132 +261,132 @@ class AppRouter {
                         }
                         return OrderDetailsPage(
                           order: fallback,
-                          onRate: () =>
-                              context.push('$ratings/${fallback.id}'),
+                          onRate: () => context.push('$ratings/${fallback.id}'),
                         );
                       },
                     );
                   },
                 );
-},
-),
-],
-),
-GoRoute(
-path: '$ratings/:orderId',
-builder: (context, state) {
-final orderId = state.pathParameters['orderId'] ?? '';
-return Consumer(
-builder: (context, ref, _) {
-final ordersRepo = ref.watch(ordersRepositoryProvider);
-return FutureBuilder(
-future: ordersRepo.getOrderById(orderId),
-builder: (context, snapshot) {
-if (snapshot.connectionState == ConnectionState.waiting) {
-return const Scaffold(
-body: Center(child: CircularProgressIndicator()),
-);
+              },
+            ),
+          ],
+        ),
+        GoRoute(
+          path: '$ratings/:orderId',
+          builder: (context, state) {
+            final orderId = state.pathParameters['orderId'] ?? '';
+            return Consumer(
+              builder: (context, ref, _) {
+                final ordersRepo = ref.watch(ordersRepositoryProvider);
+                return FutureBuilder(
+                  future: ordersRepo.getOrderById(orderId),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Scaffold(
+                        body: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    final domainOrder = snapshot.data;
+                    final fallback = OrderPreview.fromId(orderId);
+                    final isCompleted =
+                        domainOrder?.status == OrderStatus.completed ||
+                        fallback == OrderPreview.completed;
+                    if (!isCompleted) {
+                      return const Scaffold(
+                        body: Center(
+                          child: Text('التقييم متاح للطلبات المكتملة فقط'),
+                        ),
+                      );
+                    }
+                    final items = domainOrder?.items ?? const [];
+                    return RateProductsPage(
+                      key: ValueKey(orderId),
+                      products: items.isNotEmpty
+                          ? [
+                              for (final item in items)
+                                ProductRatingItem(
+                                  name: item.productName,
+                                  assetPath: item.imageUrl,
+                                ),
+                            ]
+                          : [
+                              for (final product in orderPreviewProducts)
+                                ProductRatingItem(
+                                  name: product.name,
+                                  assetPath: product.assetPath,
+                                ),
+                            ],
+                    );
+                  },
+                );
+              },
+            );
+          },
+        ),
+        GoRoute(
+          path: checkout,
+          name: 'checkout',
+          builder: (context, state) => const CheckoutPage(),
+        ),
+        GoRoute(
+          path: guestCheckoutGate,
+          name: 'guest-checkout-gate',
+          builder: (context, state) {
+            final from =
+                _resolveResumeLocation(state.uri.queryParameters['from']) ??
+                checkout;
+            return GuestCheckoutGatePage(destinationPath: from);
+          },
+        ),
+        GoRoute(
+          path: orderSuccess,
+          name: 'order-success',
+          builder: (context, state) {
+            final data = state.extra as Map<String, dynamic>?;
+            return OrderSuccessPage(
+              orderNumber: (data?['orderNumber'] as String?) ?? 'IT-2026-1048',
+              isPickup: (data?['isPickup'] as bool?) ?? false,
+              deliveryLabel:
+                  (data?['deliveryLabel'] as String?) ?? 'توصيل إلى حلب',
+              totalAmount: (data?['totalAmount'] as double?) ?? 86.47,
+            );
+          },
+        ),
+        GoRoute(
+          path: noInternet,
+          name: 'no-internet',
+          builder: (context, state) => NoInternetView(
+            onRetry: () {
+              if (context.canPop()) context.pop();
+            },
+          ),
+        ),
+        GoRoute(
+          path: productDetails,
+          name: 'product-details',
+          builder: (context, state) {
+            final product = state.extra as Map<String, dynamic>?;
+            return ProductDetailsPage(product: product);
+          },
+        ),
+        GoRoute(
+          path: offerDetails,
+          name: 'offer-details',
+          builder: (context, state) {
+            final data = state.extra as Map<String, dynamic>? ?? const {};
+            return OfferDetailsPage(
+              offerId: (data['id'] as String?) ?? '',
+              fallbackTitle: data['title'] as String?,
+            );
+          },
+        ),
+      ],
+    );
+  }
 }
-final domainOrder = snapshot.data;
-final fallback = OrderPreview.fromId(orderId);
-final isCompleted =
-domainOrder?.status == OrderStatus.completed ||
-fallback == OrderPreview.completed;
-if (!isCompleted) {
-return const Scaffold(
-body: Center(
-child: Text('التقييم متاح للطلبات المكتملة فقط'),
-),
-);
-}
-final items = domainOrder?.items ?? const [];
-return RateProductsPage(
-key: ValueKey(orderId),
-products: items.isNotEmpty
-? [
-for (final item in items)
-ProductRatingItem(
-name: item.productName,
-assetPath: item.imageUrl,
-),
-]
-: [
-for (final product in orderPreviewProducts)
-ProductRatingItem(
-name: product.name,
-assetPath: product.assetPath,
-),
-],
-);
-},
-);
-},
-);
-},
-),
-GoRoute(
-path: checkout,
-name: 'checkout',
-builder: (context, state) => const CheckoutPage(),
-),
-GoRoute(
-path: guestCheckoutGate,
-name: 'guest-checkout-gate',
-builder: (context, state) {
-final from =
-_resolveResumeLocation(state.uri.queryParameters['from']) ??
-checkout;
-return GuestCheckoutGatePage(destinationPath: from);
-},
-),
-GoRoute(
-path: orderSuccess,
-name: 'order-success',
-builder: (context, state) {
-final data = state.extra as Map<String, dynamic>?;
-return OrderSuccessPage(
-orderNumber: (data?['orderNumber'] as String?) ?? 'IT-2026-1048',
-isPickup: (data?['isPickup'] as bool?) ?? false,
-deliveryLabel:
-(data?['deliveryLabel'] as String?) ?? 'توصيل إلى حلب',
-totalAmount: (data?['totalAmount'] as double?) ?? 86.47,
-);
-},
-),
-GoRoute(
-path: noInternet,
-name: 'no-internet',
-builder: (context, state) => NoInternetView(
-onRetry: () {
-if (context.canPop()) context.pop();
-},
-),
-),
-GoRoute(
-path: productDetails,
-name: 'product-details',
-builder: (context, state) {
-final product = state.extra as Map<String, dynamic>?;
-return ProductDetailsPage(product: product);
-},
-),
-GoRoute(
-path: offerDetails,
-name: 'offer-details',
-builder: (context, state) {
-final data = state.extra as Map<String, dynamic>? ?? const {};
-return OfferDetailsPage(
-offerId: (data['id'] as String?) ?? '',
-fallbackTitle: data['title'] as String?,
-);
-},
-),
-],
-);
-}
-}
+
 final storeRouterProvider = Provider((ref) {
-final router = AppRouter.create(ref);
-ref.onDispose(router.dispose);
-return router;
+  final router = AppRouter.create(ref);
+  ref.onDispose(router.dispose);
+  return router;
 });

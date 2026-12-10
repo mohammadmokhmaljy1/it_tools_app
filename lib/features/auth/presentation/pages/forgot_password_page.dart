@@ -1,17 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:it_tools_app/core/config/app_router.dart';
+import 'package:it_tools_app/core/utils/result.dart';
+import 'package:it_tools_app/core/utils/validators.dart';
+import 'package:it_tools_app/features/auth/presentation/providers/auth_providers.dart';
 
 import 'email_otp_page.dart';
 
-class ForgotPasswordPage extends StatefulWidget {
+class ForgotPasswordPage extends ConsumerStatefulWidget {
   const ForgotPasswordPage({super.key});
 
   @override
-  State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
+  ConsumerState<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
 }
 
-class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
+class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -19,19 +26,55 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     super.dispose();
   }
 
-  void _submitForgotPassword() {
-    if (_formKey.currentState!.validate()) {
-      // بعد إدخال البريد والضغط على إرسال، ننتقل لشاشة الـ OTP لتأكيد الاسترداد
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => EmailOtpPage(
-            email: _emailController.text.trim(),
-            purpose: OtpPurpose.resetPassword,
+  Future<void> _submitForgotPassword() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+    final email = _emailController.text.trim();
+
+    final result = await ref.read(forgotPasswordUseCaseProvider)(email: email);
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    // إذا كان هناك خطأ تقني/شبكي نعرضه؛ أما أمنياً فنظهر دائماً نفس الرسالة
+    if (result case Error<void>(:final failure)) {
+      if (failure.code == 'NETWORK_ERROR' || failure.code == 'TIMEOUT') {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failure.message)));
+        return;
+      }
+    }
+
+    // قاعدة الأمان في البطاقة: عرض نفس الرسالة دائماً
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text(
+            'إذا البريد مسجّل رح يوصلك رمز',
+            textAlign: TextAlign.center,
+          ),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
           ),
         ),
       );
-    }
+
+    // الانتقال لشاشة الـ OTP بوضع استعادة كلمة المرور واستلام الكود المدخل
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            EmailOtpPage(email: email, purpose: OtpPurpose.resetPassword),
+      ),
+    );
+
+    if (!mounted || code == null || code.length != 6) return;
+
+    // الانتقال لشاشة تعيين كلمة المرور الجديدة مع تمرير (email, code) عبر extra
+    context.push(AppRouter.resetPassword, extra: (email: email, code: code));
   }
 
   @override
@@ -57,7 +100,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // رأس الصفحة: زر الرجوع على اليمين، والعنوان في المنتصف تماماً
                       Stack(
                         alignment: Alignment.center,
                         children: [
@@ -92,8 +134,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         ],
                       ),
                       const SizedBox(height: 24),
-
-                      // أيقونة الأمان داخل الصندوق الأزرق الفاتح
                       Container(
                         width: 70,
                         height: 70,
@@ -108,7 +148,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         ),
                       ),
                       const SizedBox(height: 20),
-
                       const Text(
                         'نسيت كلمة المرور؟',
                         style: TextStyle(
@@ -123,8 +162,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         style: TextStyle(fontSize: 14, color: Colors.grey),
                       ),
                       const SizedBox(height: 32),
-
-                      // حقل البريد الإلكتروني مع الفالديشن
                       const Text(
                         'البريد الإلكتروني',
                         style: TextStyle(
@@ -137,6 +174,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         controller: _emailController,
                         textAlign: TextAlign.right,
                         keyboardType: TextInputType.emailAddress,
+                        validator: Validators.email,
                         decoration: InputDecoration(
                           hintText: 'example@domain.com',
                           hintStyle: const TextStyle(color: Colors.grey),
@@ -167,21 +205,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             ),
                           ),
                         ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'يرجى إدخال البريد الإلكتروني';
-                          }
-                          if (!value.contains('@') || !value.contains('.')) {
-                            return 'البريد الإلكتروني غير صالح';
-                          }
-                          return null;
-                        },
                       ),
-
                       const Spacer(),
                       const SizedBox(height: 20),
-
-                      // زر إرسال رمز التحقق
                       SizedBox(
                         width: double.infinity,
                         height: 50,
@@ -192,15 +218,26 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _submitForgotPassword,
-                          child: const Text(
-                            'إرسال رمز التحقق',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
+                          onPressed: _isSubmitting
+                              ? null
+                              : _submitForgotPassword,
+                          child: _isSubmitting
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'إرسال رمز التحقق',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 12),
