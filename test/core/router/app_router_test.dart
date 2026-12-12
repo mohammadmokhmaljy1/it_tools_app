@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it_tools_app/core/auth/auth_status_provider.dart';
+
 import 'package:it_tools_app/core/router/app_router.dart';
 import 'package:it_tools_app/core/router/app_routes.dart';
 import 'package:it_tools_app/core/storage/token_storage.dart';
@@ -47,7 +50,10 @@ void main() {
       (tester) async {
         final router = createAppRouter(authNotifier);
 
-        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpWidget(
+          ProviderScope(child: MaterialApp.router(routerConfig: router)),
+        );
+
         await tester.pumpAndSettle();
 
         router.go(AppRoutes.checkout);
