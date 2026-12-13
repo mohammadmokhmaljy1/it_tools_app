@@ -334,25 +334,28 @@ class AppRouter {
                       }
                       final domainOrder = snapshot.data;
                       final fallback = OrderPreview.fromId(orderId);
-                      final isCompleted =
-                          domainOrder?.status == OrderStatus.completed ||
-                          fallback == OrderPreview.completed;
-                      if (!isCompleted) {
+                      final canRateOrder =
+                          domainOrder?.canRate ??
+                          (fallback == OrderPreview.completed);
+                      if (!canRateOrder) {
                         return const Scaffold(
                           body: Center(
-                            child: Text('التقييم متاح للطلبات المكتملة فقط'),
+                            child: Text('التقييم متاح بعد استلام الطلب'),
                           ),
                         );
                       }
                       final items = domainOrder?.items ?? const [];
                       return RateProductsPage(
                         key: ValueKey(orderId),
+                        orderId: domainOrder?.id ?? orderId,
                         products: items.isNotEmpty
                             ? [
                                 for (final item in items)
                                   ProductRatingItem(
+                                    variantId: item.variantId,
                                     name: item.productName,
                                     assetPath: item.imageUrl,
+                                    rating: item.userRating ?? 0,
                                   ),
                               ]
                             : [

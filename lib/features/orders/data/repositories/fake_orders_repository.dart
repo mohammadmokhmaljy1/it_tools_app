@@ -139,7 +139,7 @@ class FakeOrdersRepository implements OrdersRepository {
       cancelRequest: current.cancelRequest,
       canCancel: false,
       canRequestCancel: false,
-      canRate: false,
+      canRate: current.canRate,
       createdAt: current.createdAt,
     );
   }

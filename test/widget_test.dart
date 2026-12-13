@@ -208,7 +208,7 @@ void main() {
 
     router.go('${AppRouter.ratings}/ord-1001');
     await tester.pumpAndSettle();
-    expect(find.text('التقييم متاح للطلبات المكتملة فقط'), findsOneWidget);
+    expect(find.text('التقييم متاح بعد استلام الطلب'), findsOneWidget);
 
     router.go('${AppRouter.orders}/ord-1005');
     await tester.pumpAndSettle();

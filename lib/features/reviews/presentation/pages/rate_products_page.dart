@@ -1,22 +1,33 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:it_tools_app/features/checkout/presentation/providers/checkout_providers.dart';
+import 'package:it_tools_app/features/reviews/presentation/widgets/rating_stars.dart';
 
 class ProductRatingItem {
+  final String variantId;
   final String name;
   final String assetPath;
   int rating;
+  bool isSaved;
+  bool isSaving;
 
   ProductRatingItem({
+    this.variantId = '',
     required this.name,
     required this.assetPath,
     this.rating = 0,
-  });
+    bool? isSaved,
+    this.isSaving = false,
+  }) : isSaved = isSaved ?? (rating > 0);
 }
 
 class RateProductsPage extends ConsumerStatefulWidget {
+  final String? orderId;
   final List<ProductRatingItem> products;
 
-  const RateProductsPage({super.key, required this.products});
+  const RateProductsPage({super.key, this.orderId, required this.products});
 
   @override
   ConsumerState<RateProductsPage> createState() => _RateProductsPageState();
@@ -28,15 +39,96 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
   @override
   void initState() {
     super.initState();
+    _items = widget.products
+        .map(
+          (product) => ProductRatingItem(
+            variantId: product.variantId,
+            name: product.name,
+            assetPath: product.assetPath,
+            rating: product.rating,
+            isSaved: product.rating > 0,
+          ),
+        )
+        .toList();
+  }
 
-    // نسخة محلية من منتجات الطلب حتى نحدّث التقييم داخل الصفحة
-    _items = widget.products.map((product) {
-      return ProductRatingItem(
-        name: product.name,
-        assetPath: product.assetPath,
-        rating: product.rating,
-      );
-    }).toList();
+  String _extractErrorCode(Object error) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map<String, dynamic>) {
+        final code = data['code'] ?? data['error']?['code'];
+        if (code != null) return code.toString();
+      }
+    }
+    return error.toString();
+  }
+
+  Future<void> _onSelectStar(int index, int newRating) async {
+    final item = _items[index];
+    final previousRating = item.rating;
+    final previousSaved = item.isSaved;
+
+    setState(() {
+      item.rating = newRating;
+      item.isSaving = true;
+      item.isSaved = false;
+    });
+
+    final orderId = widget.orderId;
+    if (orderId == null || orderId.isEmpty || item.variantId.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      if (!mounted) return;
+      setState(() {
+        item.isSaving = false;
+        item.isSaved = true;
+      });
+      return;
+    }
+
+    try {
+      await ref.read(ordersRepositoryProvider).rateOrderItems(orderId, {
+        item.variantId: newRating,
+      });
+
+      if (!mounted) return;
+      ref.invalidate(ordersRepositoryProvider);
+
+      setState(() {
+        item.isSaving = false;
+        item.isSaved = true;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final code = _extractErrorCode(error);
+
+      setState(() {
+        item.rating = previousRating;
+        item.isSaving = false;
+        item.isSaved = previousSaved;
+      });
+
+      final message = code.contains('RATING_NOT_ALLOWED')
+          ? 'التقييم متاح بعد استلام الطلب'
+          : 'تعذّر حفظ التقييم، حاول مرة أخرى';
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message, textAlign: TextAlign.center),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: const Color(0xFFD32F2F),
+          ),
+        );
+    }
+  }
+
+  void _closePage() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      Navigator.maybePop(context);
+    }
   }
 
   @override
@@ -61,7 +153,7 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Center(
               child: InkWell(
-                onTap: () => Navigator.pop(context),
+                onTap: _closePage,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   width: 38,
@@ -89,7 +181,6 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // صندوق الملاحظة الإرشادية
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -104,7 +195,7 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'التقييم متاح فقط للمنتجات التي استلمتها. يمكنك تعديل تقييمك لاحقاً.',
+                        'التقييم متاح بعد استلام الطلب. اضغط على النجوم للحفظ الفوري، ويمكنك تعديل تقييمك في أي وقت.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Color(0xFF1E3A8A),
@@ -120,7 +211,6 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
               ),
               const SizedBox(height: 16),
 
-              // بطاقات منتجات الطلب المكتمل
               if (_items.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
@@ -133,30 +223,19 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
               else
                 ...List.generate(_items.length, (index) {
                   final item = _items[index];
-
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 14.0),
-                    child: _buildRatingCard(item),
+                    child: _buildRatingCard(index, item),
                   );
                 }),
 
               const SizedBox(height: 10),
 
-              // زر حفظ التقييم
+              // زر «تم» للعودة إلى تفاصيل الطلب
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _items.every((item) => item.rating == 0)
-                      ? null
-                      : () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'التقييم للمعاينة فقط. الحفظ غير متاح حاليًا.',
-                              ),
-                            ),
-                          );
-                        },
+                  onPressed: _closePage,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0578B7),
                     foregroundColor: Colors.white,
@@ -167,7 +246,7 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
                     elevation: 0,
                   ),
                   child: const Text(
-                    'حفظ التقييم',
+                    'تم',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -180,9 +259,7 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
     );
   }
 
-  Widget _buildRatingCard(ProductRatingItem item) {
-    final bool isRated = item.rating > 0;
-
+  Widget _buildRatingCard(int index, ProductRatingItem item) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -191,7 +268,7 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
         border: Border.all(color: const Color(0xFFE2EEF5)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: (0.02)),
+            color: Colors.black.withValues(alpha: 0.02),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -202,6 +279,33 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              // مؤشر الحفظ الفوري وعلامة ✓ صغيرة خضراء
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: item.isSaving
+                    ? const SizedBox(
+                        key: ValueKey('saving'),
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : (item.isSaved
+                          ? Container(
+                              key: const ValueKey('saved'),
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFE8F5E9),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: Color(0xFF2E7D32),
+                              ),
+                            )
+                          : const SizedBox(key: ValueKey('idle'), width: 22)),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -217,11 +321,13 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      isRated ? 'تم اختيار تقييم' : 'لم تُقيّم بعد',
+                      item.isSaved
+                          ? 'تم حفظ تقييمك (${item.rating}/5) · قابل للتعديل'
+                          : 'اضغط على النجوم للتقييم',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: isRated
+                        color: item.isSaved
                             ? const Color(0xFF2E7D32)
                             : const Color(0xFF64748B),
                       ),
@@ -241,8 +347,12 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: Image.asset(
-                    item.assetPath,
+                  child: Image(
+                    image:
+                        item.assetPath.startsWith('http://') ||
+                            item.assetPath.startsWith('https://')
+                        ? NetworkImage(item.assetPath) as ImageProvider
+                        : AssetImage(item.assetPath),
                     fit: BoxFit.contain,
                     errorBuilder: (context, error, stackTrace) {
                       return const Icon(
@@ -257,33 +367,11 @@ class _RateProductsPageState extends ConsumerState<RateProductsPage> {
             ],
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: List.generate(5, (starIndex) {
-              final starValue = starIndex + 1;
-              final isSelected = starValue <= item.rating;
-
-              return InkWell(
-                onTap: () {
-                  setState(() {
-                    item.rating = starValue;
-                  });
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.all(4.0),
-                  child: Icon(
-                    isSelected
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    size: 34,
-                    color: isSelected
-                        ? const Color(0xFFF5B800)
-                        : const Color(0xFF7CB9E8),
-                  ),
-                ),
-              );
-            }),
+          RatingStars(
+            rating: item.rating,
+            onRatingChanged: item.isSaving
+                ? null
+                : (star) => _onSelectStar(index, star),
           ),
         ],
       ),
