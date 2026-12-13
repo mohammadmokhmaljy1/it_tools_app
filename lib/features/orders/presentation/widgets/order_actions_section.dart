@@ -7,6 +7,7 @@ import 'package:it_tools_app/features/checkout/presentation/providers/checkout_p
 import 'package:it_tools_app/features/onboarding/presentation/providers/app_config_provider.dart';
 import 'package:it_tools_app/features/orders/domain/entities/order_entities.dart';
 import 'package:it_tools_app/features/orders/domain/entities/order_status.dart';
+import 'package:it_tools_app/features/orders/presentation/widgets/cancel_order_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class OrderActionsSection extends ConsumerStatefulWidget {
@@ -55,209 +56,38 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
     }
   }
 
-  Future<void> _handleDirectCancel() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('إلغاء الطلب', textAlign: TextAlign.right),
-        content: Text(
-          'هل أنت متأكد من إلغاء الطلب #${widget.order.number}؟',
-          textAlign: TextAlign.right,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('تراجع'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD32F2F),
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('تأكيد الإلغاء'),
-          ),
-        ],
-      ),
+  Future<void> _openCancelSheet(CancelMode mode) async {
+    final result = await CancelOrderSheet.show(
+      context,
+      order: widget.order,
+      mode: mode,
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!mounted || result == null) return;
 
-    setState(() => _isBusy = true);
-    try {
-      final updated = await ref
-          .read(ordersRepositoryProvider)
-          .cancelOrder(widget.order.id);
-      if (!mounted) return;
-      widget.onOrderUpdated?.call(updated);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تم إلغاء الطلب بنجاح')));
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('تعذّر إلغاء الطلب: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
+    if (result.updatedOrder != null) {
+      widget.onOrderUpdated?.call(result.updatedOrder!);
+      return;
+    }
+
+    // عند حدوث CANNOT_CANCEL أو CANCEL_REQUEST_EXISTS نُحدّث تفاصيل الطلب من المستودع
+    if (result.shouldRefresh) {
+      try {
+        final fresh = await ref
+            .read(ordersRepositoryProvider)
+            .getOrderById(widget.order.id);
+        if (mounted) {
+          widget.onOrderUpdated?.call(fresh);
+        }
+      } catch (_) {}
     }
   }
 
-  void _openRequestCancelSheet() {
-    String selectedReason = 'تأخر موعد التوصيل';
-    final reasons = [
-      'طلبت المنتج بالخطأ',
-      'وجدت سعراً أفضل',
-      'تأخر موعد التوصيل',
-      'أريد تعديل الطلب',
-      'سبب آخر',
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (sheetCtx, setModalState) {
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 16,
-                  left: 20,
-                  right: 20,
-                  top: 12,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'طلب إلغاء الطلب #${widget.order.number}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                      textAlign: TextAlign.right,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'طلبك قيد التجهيز، لذلك سيُرسل طلب الإلغاء للإدارة للمراجعة.',
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
-                      textAlign: TextAlign.right,
-                    ),
-                    const SizedBox(height: 12),
-                    RadioGroup<String>(
-                      groupValue: selectedReason,
-                      onChanged: (val) {
-                        if (val != null) {
-                          setModalState(() => selectedReason = val);
-                        }
-                      },
-                      child: Column(
-                        children: [
-                          for (final reason in reasons)
-                            RadioListTile<String>(
-                              title: Text(
-                                reason,
-                                style: const TextStyle(fontSize: 14),
-                                textAlign: TextAlign.right,
-                              ),
-                              value: reason,
-                              activeColor: const Color(0xFF0077B6),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.trailing,
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(sheetCtx),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: const Text('تراجع'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () async {
-                              Navigator.pop(sheetCtx);
-                              await _submitRequestCancel(selectedReason);
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFD32F2F),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: const Text('إرسال طلب الإلغاء'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Future<void> _submitRequestCancel(String reason) async {
-    setState(() => _isBusy = true);
-    try {
-      final updated = await ref
-          .read(ordersRepositoryProvider)
-          .requestCancel(widget.order.id, reason: reason);
-      if (!mounted) return;
-      widget.onOrderUpdated?.call(updated);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم إرسال طلب الإلغاء للإدارة')),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('تعذّر إرسال طلب الإلغاء: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
-  Future _handleReorder() async {
+  Future<void> _handleReorder() async {
     if (widget.order.items.isEmpty) return;
     setState(() => _isBusy = true);
     try {
       final cartController = ref.read(cartControllerProvider);
-
       for (final item in widget.order.items) {
         await cartController.addItem(item.variantId, item.quantity);
       }
@@ -274,15 +104,15 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
   @override
   Widget build(BuildContext context) {
     final cancelReq = widget.order.cancelRequest;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // شريط طلب الإلغاء المعلّق أو قرار الإدارة مع ملاحظتها
         if (cancelReq != null) ...[
           _CancelRequestBanner(cancelRequest: cancelReq),
           const SizedBox(height: 12),
         ],
-        // زر قيّم المنتجات (عندما يكون canRate == true)
+
         if (widget.order.canRate && widget.onRate != null) ...[
           ElevatedButton.icon(
             onPressed: _isBusy ? null : widget.onRate,
@@ -303,7 +133,7 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
           ),
           const SizedBox(height: 12),
         ],
-        // زر إعادة الطلب (للمكتمل والملغى - CU-20)
+
         if (_canReorder && widget.order.items.isNotEmpty) ...[
           ElevatedButton.icon(
             onPressed: _isBusy ? null : _handleReorder,
@@ -324,10 +154,13 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
           ),
           const SizedBox(height: 12),
         ],
-        // زر إلغاء الطلب المباشر (canCancel)
+
+        // نمط الإلغاء المباشر (CancelMode.direct)
         if (widget.order.canCancel) ...[
           OutlinedButton.icon(
-            onPressed: _isBusy ? null : _handleDirectCancel,
+            onPressed: _isBusy
+                ? null
+                : () => _openCancelSheet(CancelMode.direct),
             icon: const Icon(Icons.cancel_outlined, size: 18),
             label: const Text(
               'إلغاء الطلب',
@@ -344,10 +177,13 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
           ),
           const SizedBox(height: 12),
         ],
-        // زر طلب إلغاء (canRequestCancel)
+
+        // نمط طلب الإلغاء للإدارة (CancelMode.request)
         if (widget.order.canRequestCancel) ...[
           OutlinedButton.icon(
-            onPressed: _isBusy ? null : _openRequestCancelSheet,
+            onPressed: _isBusy
+                ? null
+                : () => _openCancelSheet(CancelMode.request),
             icon: const Icon(Icons.report_gmailerrorred_outlined, size: 18),
             label: const Text(
               'طلب إلغاء',
@@ -364,7 +200,7 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
           ),
           const SizedBox(height: 12),
         ],
-        // زر تواصل معنا (واتساب أو اتصال المتجر)
+
         OutlinedButton.icon(
           onPressed: _contactStore,
           icon: const Icon(Icons.support_agent_outlined, size: 20),
@@ -389,7 +225,9 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
 
 class _CancelRequestBanner extends StatelessWidget {
   final CancelRequest cancelRequest;
+
   const _CancelRequestBanner({required this.cancelRequest});
+
   @override
   Widget build(BuildContext context) {
     final isPending =
@@ -398,6 +236,7 @@ class _CancelRequestBanner extends StatelessWidget {
     final isApproved =
         cancelRequest.status.toLowerCase() == 'approved' ||
         cancelRequest.status == 'مقبول';
+
     final bgColor = isPending
         ? const Color(0xFFFFFBEB)
         : (isApproved ? const Color(0xFFE8F5E9) : const Color(0xFFFFEBEE));
@@ -407,11 +246,13 @@ class _CancelRequestBanner extends StatelessWidget {
     final textColor = isPending
         ? const Color(0xFFB45309)
         : (isApproved ? const Color(0xFF2E7D32) : const Color(0xFFC62828));
+
     final headline = isPending
         ? 'طلب الإلغاء قيد المراجعة'
         : (isApproved
               ? 'تمت الموافقة على طلب الإلغاء'
               : 'تم رفض طلب الإلغاء من الإدارة');
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
