@@ -48,6 +48,7 @@ dependencies:
   uuid: ^4.6.0
   iconsax: ^0.0.8
   skeletonizer: ^3.0.0
+  package_info_plus: ^10.2.2
 
 
 dev_dependencies:
