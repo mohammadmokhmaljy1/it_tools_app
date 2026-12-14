@@ -55,8 +55,29 @@ class AppSemanticColors {
     statusDanger: Color(0xFFD32F2F),
     statusDangerBg: Color(0xFFFFEBEE),
   );
+
+  static const dark = AppSemanticColors(
+    bgPage: Color(0xFF0F172A),
+    bgSurface: Color(0xFF1E293B),
+    bgSubtle: Color(0xFF162032),
+    borderDefault: Color(0xFF334155),
+    textPrimary: Color(0xFFF8FAFC),
+    textSecondary: Color(0xFF94A3B8),
+    textTertiary: Color(0xFF64748B),
+    textOnBrand: Colors.white,
+    brandBlue: Color(0xFF38BDF8),
+    actionDisabled: Color(0xFF475569),
+    statusInfo: Color(0xFF38BDF8),
+    statusInfoBg: Color(0xFF0C2D48),
+    statusWarning: Color(0xFFFBBF24),
+    statusWarningBg: Color(0xFF3B2A0C),
+    statusDanger: Color(0xFFF87171),
+    statusDangerBg: Color(0xFF3F1518),
+  );
 }
 
 extension AppThemeColorsContext on BuildContext {
-  AppSemanticColors get colors => AppSemanticColors.light;
+  AppSemanticColors get colors => Theme.of(this).brightness == Brightness.dark
+      ? AppSemanticColors.dark
+      : AppSemanticColors.light;
 }
