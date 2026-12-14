@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:it_tools_app/core/theme/theme_extension.dart';
 import 'package:it_tools_app/features/addresses/data/repositories/fake_addresses_repository.dart';
 import 'package:it_tools_app/features/addresses/presentation/pages/address_form_page.dart';
 import 'package:it_tools_app/features/addresses/presentation/widgets/address_card.dart';
@@ -53,97 +54,157 @@ class AddressesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
     final addressesAsync = ref.watch(addressesControllerProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF4FBFF),
+      backgroundColor: colors.bgPage,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colors.bgPage,
         elevation: 0,
         centerTitle: true,
-        title: const Text(
+        automaticallyImplyLeading: false,
+        title: Text(
           'عناويني',
           style: TextStyle(
-            color: Color(0xFF0F172A),
+            color: colors.textPrimary,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Center(
+              child: InkWell(
+                onTap: () => Navigator.pop(context),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: colors.bgSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.borderDefault),
+                  ),
+                  child: Icon(
+                    Icons.arrow_forward_ios,
+                    color: colors.textPrimary,
+                    size: 16,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openForm(context),
-        backgroundColor: const Color(0xFF0578B7),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_location_alt_outlined),
-        label: const Text('أضف عنوان'),
-      ),
-      body: Directionality(
-        textDirection: TextDirection.rtl,
+      body: SafeArea(
         child: addressesAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) =>
               const Center(child: Text('تعذّر تحميل العناوين، حاول مرة أخرى')),
           data: (addresses) {
-            if (addresses.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.location_off_outlined,
-                        size: 56,
-                        color: Color(0xFF7CB9E8),
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (addresses.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.location_off_outlined,
+                            size: 52,
+                            color: colors.brandBlue,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'ما في عناوين بعد',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'ما في عناوين بعد',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                    )
+                  else
+                    ...addresses.map(
+                      (addr) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: AddressCard(
+                          address: addr,
+                          onEdit: () => _openForm(context, initial: addr),
+                          onSetDefault: () => ref
+                              .read(addressesControllerProvider.notifier)
+                              .setDefault(addr.id),
+                          onDelete: () => _confirmDelete(context, ref, addr),
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        onPressed: () => _openForm(context),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0578B7),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        icon: const Icon(Icons.add),
-                        label: const Text('أضف عنوان'),
+                    ),
+                  const SizedBox(height: 4),
+                  OutlinedButton.icon(
+                    onPressed: () => _openForm(context),
+                    icon: Icon(Icons.add, color: colors.brandBlue, size: 20),
+                    label: Text(
+                      addresses.isEmpty ? 'أضف عنوان' : 'إضافة عنوان جديد',
+                      style: TextStyle(
+                        color: colors.brandBlue,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: colors.bgSubtle,
+                      side: BorderSide(
+                        color: colors.actionDisabled,
+                        width: 1.2,
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
                   ),
-                ),
-              );
-            }
-
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-              itemCount: addresses.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final address = addresses[index];
-                return AddressCard(
-                  address: address,
-                  onEdit: () => _openForm(context, initial: address),
-                  onSetDefault: () => ref
-                      .read(addressesControllerProvider.notifier)
-                      .setDefault(address.id),
-                  onDelete: () => _confirmDelete(context, ref, address),
-                );
-              },
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.statusInfoBg,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'رسوم التوصيل تُحسب حسب المحافظة. الاستلام من المتجر في الجميلية مجاني دائماً.',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: colors.brandBlue,
+                              fontSize: 12.5,
+                              height: 1.45,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Icon(
+                          Icons.local_shipping_outlined,
+                          color: colors.brandBlue,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+              ),
             );
           },
         ),

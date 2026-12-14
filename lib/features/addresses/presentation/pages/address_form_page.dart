@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:it_tools_app/core/utils/result.dart';
 import 'package:it_tools_app/features/addresses/data/repositories/fake_addresses_repository.dart';
 import 'package:it_tools_app/features/checkout/domain/entities/checkout_entities.dart';
+import 'package:it_tools_app/features/addresses/presentation/widgets/address_label_chips.dart';
 
 class AddressFormPage extends ConsumerStatefulWidget {
   final Address? initialAddress;
@@ -140,6 +141,14 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
                   ),
                   child: Column(
                     children: [
+                      AddressLabelChips(
+                        selectedLabel: _labelController.text,
+                        onSelected: (preset) {
+                          setState(() => _labelController.text = preset);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+
                       TextFormField(
                         controller: _labelController,
                         decoration: _decoration('التسمية (البيت، الجامعة...)'),
