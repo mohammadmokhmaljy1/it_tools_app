@@ -63,6 +63,7 @@ class AuthController extends Notifier<AuthState> {
     );
     if (result case Success<AuthSession>(:final data)) {
       await _persistAndAuthenticate(data);
+      ref.read(isGoogleAccountProvider.notifier).set(false);
     }
     return result;
   }
@@ -73,6 +74,7 @@ class AuthController extends Notifier<AuthState> {
     );
     if (result case Success<AuthSession>(:final data)) {
       await _persistAndAuthenticate(data);
+      ref.read(isGoogleAccountProvider.notifier).set(true);
     }
     return result;
   }
@@ -103,6 +105,7 @@ class AuthController extends Notifier<AuthState> {
     );
     if (result case Success<AuthSession>(:final data)) {
       await _persistAndAuthenticate(data);
+      ref.read(isGoogleAccountProvider.notifier).set(false);
     }
     return result;
   }
@@ -110,8 +113,13 @@ class AuthController extends Notifier<AuthState> {
   Future<Result<void>> logout() async {
     final result = await ref.read(logoutUseCaseProvider)();
     await ref.read(authStatusProvider).setGuest();
+    ref.read(isGoogleAccountProvider.notifier).set(false);
     state = const AuthState.guest();
     return result;
+  }
+
+  void updateUser(AppUser user) {
+    state = AuthState.authenticated(user);
   }
 }
 
@@ -132,3 +140,15 @@ final authRouterListenableProvider = Provider<AuthControllerListenable>((ref) {
   ref.onDispose(listenable.dispose);
   return listenable;
 });
+
+class _IsGoogleAccountNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
+
+final isGoogleAccountProvider =
+    NotifierProvider<_IsGoogleAccountNotifier, bool>(
+      _IsGoogleAccountNotifier.new,
+    );
