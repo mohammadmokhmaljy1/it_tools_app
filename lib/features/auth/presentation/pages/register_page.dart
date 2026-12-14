@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:it_tools_app/core/utils/result.dart';
 import 'package:it_tools_app/core/utils/validators.dart';
+import 'package:it_tools_app/features/about/presentation/pages/legal_page.dart';
 import 'package:it_tools_app/features/auth/domain/entities/auth_entities.dart';
 import 'package:it_tools_app/features/auth/presentation/providers/auth_controller.dart';
 import 'package:it_tools_app/features/auth/presentation/widgets/university_picker_sheet.dart';
@@ -340,6 +341,29 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const LegalPage(slug: 'terms'),
+                        ),
+                      ),
+                      child: const Text('الشروط والأحكام'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const LegalPage(slug: 'privacy'),
+                        ),
+                      ),
+                      child: const Text('سياسة الخصوصية'),
+                    ),
+                  ],
+                ),
+
                 const SizedBox(height: 20),
               ],
             ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:it_tools_app/core/config/app_router.dart';
 import 'package:it_tools_app/core/theme/theme_extension.dart';
+import 'package:it_tools_app/features/about/presentation/pages/legal_page.dart';
 import 'package:it_tools_app/features/auth/presentation/providers/auth_controller.dart';
 import 'package:it_tools_app/features/notifications/data/repositories/fake_notifications_repository.dart';
 import 'package:it_tools_app/features/profile/data/repositories/fake_profile_repository.dart';
@@ -10,57 +11,6 @@ import 'package:it_tools_app/features/settings/presentation/widgets/settings_sec
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
-
-  void _showLegalDialog(
-    BuildContext context, {
-    required String title,
-    required String content,
-  }) {
-    final colors = context.colors;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: colors.bgSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: Text(
-            title,
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
-            ),
-          ),
-          content: SingleChildScrollView(
-            child: Text(
-              content,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: colors.textSecondary,
-                height: 1.55,
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                'إغلاق',
-                style: TextStyle(
-                  color: colors.brandBlue,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
 
   Future<void> _handleDeleteAccount(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDeleteAccountConfirmationDialog(context);
@@ -185,10 +135,10 @@ class SettingsPage extends ConsumerWidget {
                   SettingsNavigationRow(
                     title: 'الشروط',
                     icon: Icons.description_outlined,
-                    onTap: () => _showLegalDialog(
-                      context,
-                      title: 'الشروط',
-                      content: 'باستخدامك للتطبيق فإنك توافق على شروط الطلب والتوصيل المعتمدة لدى المتجر، وتُحسب رسوم الشحن وفق المحافظة المختارة.',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const LegalPage(slug: 'terms'),
+                      ),
                     ),
                   ),
                   Divider(
@@ -200,10 +150,10 @@ class SettingsPage extends ConsumerWidget {
                   SettingsNavigationRow(
                     title: 'الخصوصية',
                     icon: Icons.verified_user_outlined,
-                    onTap: () => _showLegalDialog(
-                      context,
-                      title: 'الخصوصية',
-                      content: 'نحترم خصوصيتك ونستخدم بيانات الحساب والعناوين لتنفيذ طلباتك وتحسين تجربة التسوق داخل التطبيق فقط.',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const LegalPage(slug: 'privacy'),
+                      ),
                     ),
                   ),
                 ],
