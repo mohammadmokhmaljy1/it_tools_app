@@ -2,21 +2,40 @@ class AppAssets {
   // Base Paths
   static const String imagesBase = 'assets/images';
   static const String iconsBase = 'assets/icons';
+  static const String illustrationsBase = 'assets/illustrations';
+  static const String logoBase = 'assets/logo';
+
+  // Logos (SVG)
+  static const String logoMarkColor = '$logoBase/Mark-Color.svg';
+  static const String logoMarkWhite = '$logoBase/Mark-White.svg';
+  static const String logoHorizontalColor = '$logoBase/Horizontal-Color.svg';
+  static const String logoHorizontalWhite = '$logoBase/Horizontal-White.svg';
 
   // Splash & Logo
   static const String logo = '$imagesBase/logo/logo.png';
 
-  // Onboarding Images
-  static const String onboarding1 = '$imagesBase/onboarding/onboarding_1.png';
-  static const String onboarding2 = '$imagesBase/onboarding/onboarding_2.png';
-  static const String onboarding3 = '$imagesBase/onboarding/onboarding_3.png';
+  // Onboarding
+  static const String onboarding1 = '$illustrationsBase/onboarding-1.png';
+  static const String onboarding2 = '$illustrationsBase/onboarding-2.png';
+  static const String onboarding3 = '$illustrationsBase/onboarding-3.png';
 
-  //Banners
+  // Illustrations
+  static const String emptyCart = '$illustrationsBase/empty-cart.png';
+  static const String emptyFavorites = '$illustrationsBase/empty-favorites.png';
+  static const String emptyOrders = '$illustrationsBase/empty-orders.png';
+  static const String emptySearch = '$illustrationsBase/empty-search.png';
+  static const String noInternet = '$illustrationsBase/no-internet.png';
+  static const String orderSuccess = '$illustrationsBase/order-success.png';
 
+  // Product Placeholder
+  static const String productPlaceholder =
+      '$imagesBase/product_placeholder.png';
+
+  // Banners
   static const String homeBanner1 = '$imagesBase/banners/home_banner_1.png';
   static const String homeBanner2 = '$imagesBase/banners/home_banner_2.png';
 
-  // Category Icons (PNG)
+  // Category Icons
   static const String categoryMouse = '$iconsBase/mouse.png';
   static const String categoryKeyboard = '$iconsBase/keyboard.png';
   static const String categoryHeadphones = '$iconsBase/headphones.png';
