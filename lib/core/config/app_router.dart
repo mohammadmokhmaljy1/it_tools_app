@@ -26,8 +26,8 @@ import 'package:it_tools_app/features/orders/domain/entities/order_status.dart';
 import 'package:it_tools_app/features/search/presentation/pages/search_page.dart';
 
 import '../../features/orders/presentation/models/order_preview.dart';
+import '../../features/orders/presentation/pages/my_orders_page.dart';
 import '../../features/orders/presentation/pages/order_details_page.dart';
-import '../../features/orders/presentation/pages/orders_page.dart';
 import '../../features/reviews/presentation/pages/rate_products_page.dart';
 import '../auth/auth_status_provider.dart';
 
@@ -151,7 +151,6 @@ class AppRouter {
             fromLocation: state.uri.queryParameters['from'],
           ),
         ),
-
         GoRoute(
           path: forgotPassword,
           builder: (context, state) => const ForgotPasswordPage(),
@@ -257,7 +256,7 @@ class AppRouter {
         ),
         GoRoute(
           path: orders,
-          builder: (context, state) => const OrdersPage(),
+          builder: (context, state) => const MyOrdersPage(),
           routes: [
             GoRoute(
               path: ':id',
@@ -319,25 +318,28 @@ class AppRouter {
                     }
                     final domainOrder = snapshot.data;
                     final fallback = OrderPreview.fromId(orderId);
-                    final isCompleted =
-                        domainOrder?.status == OrderStatus.completed ||
-                        fallback == OrderPreview.completed;
-                    if (!isCompleted) {
+                    final canRateOrder =
+                        domainOrder?.canRate ??
+                        (fallback == OrderPreview.completed);
+                    if (!canRateOrder) {
                       return const Scaffold(
                         body: Center(
-                          child: Text('التقييم متاح للطلبات المكتملة فقط'),
+                          child: Text('التقييم متاح بعد استلام الطلب'),
                         ),
                       );
                     }
                     final items = domainOrder?.items ?? const [];
                     return RateProductsPage(
                       key: ValueKey(orderId),
+                      orderId: domainOrder?.id ?? orderId,
                       products: items.isNotEmpty
                           ? [
                               for (final item in items)
                                 ProductRatingItem(
+                                  variantId: item.variantId,
                                   name: item.productName,
                                   assetPath: item.imageUrl,
+                                  rating: item.userRating ?? 0,
                                 ),
                             ]
                           : [
