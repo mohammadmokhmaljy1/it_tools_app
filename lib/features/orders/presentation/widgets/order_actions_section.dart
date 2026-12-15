@@ -7,6 +7,7 @@ import 'package:it_tools_app/features/checkout/presentation/providers/checkout_p
 import 'package:it_tools_app/features/onboarding/presentation/providers/app_config_provider.dart';
 import 'package:it_tools_app/features/orders/domain/entities/order_entities.dart';
 import 'package:it_tools_app/features/orders/domain/entities/order_status.dart';
+import 'package:it_tools_app/features/orders/presentation/pages/my_orders_page.dart';
 import 'package:it_tools_app/features/orders/presentation/widgets/cancel_order_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -66,6 +67,8 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
     if (!mounted || result == null) return;
 
     if (result.updatedOrder != null) {
+      ref.read(ordersRefreshTickProvider.notifier).bump();
+
       widget.onOrderUpdated?.call(result.updatedOrder!);
       return;
     }
@@ -77,6 +80,8 @@ class _OrderActionsSectionState extends ConsumerState<OrderActionsSection> {
             .read(ordersRepositoryProvider)
             .getOrderById(widget.order.id);
         if (mounted) {
+          ref.read(ordersRefreshTickProvider.notifier).bump();
+
           widget.onOrderUpdated?.call(fresh);
         }
       } catch (_) {}

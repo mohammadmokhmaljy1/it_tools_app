@@ -6,6 +6,7 @@ import 'package:it_tools_app/core/constants/app_assets.dart';
 import 'package:it_tools_app/features/checkout/presentation/providers/checkout_providers.dart';
 import 'package:it_tools_app/features/orders/domain/entities/order_entities.dart';
 import 'package:it_tools_app/features/orders/presentation/widgets/order_card.dart';
+import 'package:it_tools_app/core/widgets/empty_state.dart';
 
 class MyOrdersPage extends ConsumerStatefulWidget {
   const MyOrdersPage({super.key});
@@ -220,6 +221,9 @@ class _OrdersScopeListState extends ConsumerState<_OrdersScopeList>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    ref.listen<int>(ordersRefreshTickProvider, (_, _) {
+      _loadFirstPage();
+    });
 
     if (_isInitialLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -234,9 +238,16 @@ class _OrdersScopeListState extends ConsumerState<_OrdersScopeList>
           padding: const EdgeInsets.all(24),
           children: [
             SizedBox(height: MediaQuery.of(context).size.height * 0.12),
-            _OrdersEmptyState(
-              isCurrentScope: widget.isCurrentScope,
-              onStartShopping: () => context.go(AppRouter.home),
+            EmptyState(
+              imageAsset: AppAssets.emptyOrders,
+              title: widget.isCurrentScope
+                  ? 'لا توجد طلبات حالية'
+                  : 'لا توجد طلبات سابقة',
+              description: widget.isCurrentScope
+                  ? 'ابدأ التسوق وأضف منتجاتك المفضلة إلى السلة.'
+                  : 'ستظهر طلباتك المكتملة والملغاة هنا.',
+              actionLabel: 'ابدأ التسوق',
+              onAction: () => context.go(AppRouter.home),
             ),
           ],
         ),
@@ -279,80 +290,14 @@ class _OrdersScopeListState extends ConsumerState<_OrdersScopeList>
   }
 }
 
-class _OrdersEmptyState extends StatelessWidget {
-  final bool isCurrentScope;
-  final VoidCallback onStartShopping;
-
-  const _OrdersEmptyState({
-    required this.isCurrentScope,
-    required this.onStartShopping,
-  });
-
+class OrdersRefreshTickNotifier extends Notifier<int> {
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Image.asset(
-          AppAssets.emptyOrders,
-          height: 150,
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => Container(
-            width: 110,
-            height: 110,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE3F2FD),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.receipt_long_outlined,
-              size: 52,
-              color: Color(0xFF0077B6),
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          isCurrentScope ? 'لا توجد طلبات حالية' : 'لا توجد طلبات سابقة',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.black87,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          isCurrentScope
-              ? 'طلباتك النشطة وقيد التوصيل ستظهر هنا بمجرد إتمام أول طلب.'
-              : 'سجل طلباتك المكتملة والملغاة سيظهر هنا.',
-          style: const TextStyle(fontSize: 13, color: Colors.grey),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          width: 200,
-          height: 48,
-          child: ElevatedButton(
-            onPressed: onStartShopping,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0077B6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              elevation: 0,
-            ),
-            child: const Text(
-              'ابدأ التسوق',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  int build() => 0;
+
+  void bump() => state++;
 }
+
+final ordersRefreshTickProvider =
+    NotifierProvider<OrdersRefreshTickNotifier, int>(
+      OrdersRefreshTickNotifier.new,
+    );
