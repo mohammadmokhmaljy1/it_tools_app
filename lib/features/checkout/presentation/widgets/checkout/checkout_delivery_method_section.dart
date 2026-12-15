@@ -1,149 +1,95 @@
 import 'package:flutter/material.dart';
 import 'package:it_tools_app/core/theme/app_colors.dart';
 import 'package:it_tools_app/core/theme/app_text_styles.dart';
+import 'package:it_tools_app/core/widgets/select_card.dart';
+import 'package:it_tools_app/features/checkout/domain/entities/checkout_entities.dart';
 
 class CheckoutDeliveryMethodSection extends StatelessWidget {
-  final bool isHomeDelivery;
-  final ValueChanged<bool> onChanged;
+  final DeliveryMethod deliveryMethod;
+  final ValueChanged<DeliveryMethod> onChanged;
+  final String pickupStore;
+  final double shippingFee;
+  final bool pickupOnly;
 
   const CheckoutDeliveryMethodSection({
     super.key,
-    required this.isHomeDelivery,
+    required this.deliveryMethod,
     required this.onChanged,
+    this.pickupStore = 'الجميلية، حلب',
+    this.shippingFee = 3.0,
+    this.pickupOnly = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final bool isPickup = deliveryMethod == DeliveryMethod.pickup;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('طريقة الاستلام', style: AppTextStyles.headingH3),
         const SizedBox(height: 12),
 
-        // الخيار 1: استلام من المتجر (مجاناً)
-        _optionCard(
-          isSelected: !isHomeDelivery,
+        // الخيار 1: استلام مجاني من المتجر باستخدام SelectCard
+        SelectCard(
+          selected: isPickup,
           icon: Icons.storefront_outlined,
           title: 'استلام من المتجر',
-          subtitle: 'الجميلية، حلب · جاهز خلال يوم عمل',
-          trailingText: 'مجاناً',
-          trailingColor: AppColors.success,
-          onTap: () => onChanged(false),
+          subtitle: '$pickupStore · جاهز خلال يوم عمل',
+          trailing: Text(
+            'مجاناً',
+            style: AppTextStyles.bodyStrong.copyWith(color: AppColors.success),
+          ),
+          onTap: () => onChanged(DeliveryMethod.pickup),
         ),
         const SizedBox(height: 10),
 
-        // الخيار 2: توصيل إلى العنوان ($3.00)
-        _optionCard(
-          isSelected: isHomeDelivery,
-          icon: Icons.local_shipping_outlined,
-          title: 'توصيل إلى العنوان',
-          subtitle: 'لكل المحافظات السورية · 2-4 أيام عمل',
-          trailingText: '\$3.00',
-          trailingColor: AppColors.textPrimary,
-          onTap: () => onChanged(true),
-        ),
-      ],
-    );
-  }
-
-  Widget _optionCard({
-    required bool isSelected,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String trailingText,
-    required Color trailingColor,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.infoBg : AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? AppColors.blue : AppColors.borderDefault,
-            width: isSelected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            // 1. دائرة الاختيار (Radio Indicator) على اليمين
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isSelected ? AppColors.blue : AppColors.surface,
-                border: Border.all(
-                  color: isSelected ? AppColors.blue : AppColors.borderStrong,
-                  width: 1.5,
+        // الخيار 2: شحن للعنوان بـ SelectCard أو تنبيه BR-20 عند pickupOnly
+        if (pickupOnly)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.warning.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: AppColors.warning,
                 ),
-              ),
-              child: isSelected
-                  ? Center(
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.surface,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 12),
-
-            // 2. مربع الأيقونة
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.surface : AppColors.subtle,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                icon,
-                size: 20,
-                color: isSelected ? AppColors.blue : AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(width: 12),
-
-            // 3. العنوان والوصف في الوسط
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: AppTextStyles.bodyStrong.copyWith(fontSize: 15),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.textSecondary,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'حسابك مقيّد بالاستلام من المتجر',
+                    style: AppTextStyles.captionStrong.copyWith(
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                ],
+                ),
+              ],
+            ),
+          )
+        else
+          SelectCard(
+            selected: !isPickup,
+            icon: Icons.local_shipping_outlined,
+            title: 'شحن للعنوان',
+            subtitle: 'لكل المحافظات السورية · 2-4 أيام عمل',
+            trailing: Text(
+              '\$${shippingFee.toStringAsFixed(2)}',
+              style: AppTextStyles.bodyStrong.copyWith(
+                color: AppColors.textPrimary,
               ),
             ),
-            const SizedBox(width: 8),
-
-            // 4. السعر أو كلمة "مجاناً" على اليسار
-            Text(
-              trailingText,
-              style: AppTextStyles.bodyStrong.copyWith(color: trailingColor),
-            ),
-          ],
-        ),
-      ),
+            onTap: () => onChanged(DeliveryMethod.shipping),
+          ),
+      ],
     );
   }
 }
